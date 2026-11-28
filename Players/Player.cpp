@@ -639,28 +639,6 @@ void player_t::Seek(uint32_t newFrameIndex)
 /// <summary>
 /// Re-calculates the timestamps whenever the sample rate changes.
 /// </summary>
-#ifdef v1
-void player_t::SetSampleRate(uint32_t sampleRate)
-{
-    if (_SampleRate == sampleRate)
-        return;
-
-    for (midi::message_t & it : _Messages)
-        it.Time = (uint32_t) ::MulDiv((int) it.Time, (int) sampleRate, (int) _SampleRate);
-
-    if (_FrameIndex != 0)
-        _FrameIndex = (uint32_t) ::MulDiv((int) _FrameIndex, (int) sampleRate, (int) _SampleRate);
-
-    if (_FrameCount != 0)
-        _FrameCount = (uint32_t) ::MulDiv((int) _FrameCount, (int) sampleRate, (int) _SampleRate);
-
-    if (_FrameIndexLoopBegin != 0)
-        _FrameIndexLoopBegin = (uint32_t) ::MulDiv((int) _FrameIndexLoopBegin, (int) sampleRate, (int) _SampleRate);
-
-
-    _SampleRate = sampleRate;
-}
-#endif
 void player_t::SetSampleRate(uint32_t sampleRate)
 {
     if ((_SampleRate == sampleRate) || (sampleRate == 0))

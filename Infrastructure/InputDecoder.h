@@ -1,5 +1,5 @@
 
-/** $VER: InputDecoder.h (2026.11.25) **/
+/** $VER: InputDecoder.h (2026.11.28) **/
 
 #pragma once
 
@@ -157,7 +157,7 @@ public:
 private:
     uint32_t GetLength(size_t subSongIndex) noexcept;
     void InitializeFade() noexcept;
-    void OverridePlayerSelection(preset_t & preset, size_t subSongIndex, abort_callback & abortHandler) noexcept;
+    void OverridePlayerSelection(preset_t & preset, size_t subSongIndex, abort_callback & abortHandler);
     void GetSoundfonts(const fs::path & defaultSoundfontPath, abort_callback & abortHandler);
     void AddSoundFont(const soundfont_t & sf, std::unordered_set<std::string> & uniqueLists, std::vector<soundfont_t> & soundfonts, std::string & report) noexcept;
 
@@ -197,7 +197,7 @@ private:
     player_t * _Player;
 
     PlayerType _PlayerType;
-    bool _IsPlayerTypeOverriden;
+    bool _IsPlayerTypeOverriden = false;
     std::string _PlugInName;
 
     CLAP::PlugIn * _CLAPPlugIn;
@@ -213,7 +213,7 @@ private:
     uint32_t _LoopCount;
 
     range_t _LoopRange;             // in ms
-    range_t _FadeRange;             // in ms
+    range_t _FadeRange;             // in frames
 
     uint32_t _FadeTime;             // in ms
     uint32_t _DecayTime;            // in ms
@@ -229,13 +229,13 @@ private:
 
     float _SecretSauceGain;
 
-    bool _IsEndOfContainer;
-    bool _IsFirstBlock;
+    bool _IsEndOfContainer = false;
+    bool _IsFirstBlock = false;
 
-    double _AudioChunkDuration;     // in ms
+    double _AudioChunkDuration = 0.; // in seconds
 
-    uint32_t _ActiveVoiceCount;
-    uint32_t _PeakVoiceCount;
+    uint32_t _ActiveVoiceCount = 0;
+    uint32_t _PeakVoiceCount = 0;
 
     static constexpr GUID GUIDTagMIDIHash = { 0x4209c12e, 0xc2f4, 0x40ca, { 0xb2, 0xbc, 0xfb, 0x61, 0xc3, 0x26, 0x87, 0xd0 } };
     static const char * PlayerTypeNames[15];

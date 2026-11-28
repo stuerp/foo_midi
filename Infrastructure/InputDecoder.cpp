@@ -1,5 +1,5 @@
  
-/** $VER: InputDecoder.cpp (2026.11.25) **/
+/** $VER: InputDecoder.cpp (2026.11.28) **/
 
 #include "pch.h"
 
@@ -256,11 +256,14 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
     // Initialize time parameters.
     {
         _FrameIndex = 0;
-        _FrameCount = (uint32_t) ::MulDiv((int) GetLength(subSongIndex), (int) _RequestedSampleRate, 1'000);
 
         _LoopType = (LoopType) ((_DecoderFlags & input_flag_playback) ? (int) CfgLoopTypePlayback : (int) CfgLoopTypeOther);
 
         _LoopRange.Set(_Container.GetLoopBeginTimestamp(subSongIndex, true), _Container.GetLoopEndTimestamp(subSongIndex, true));
+
+        const uint64_t FrameCount = (((uint64_t) GetLength(subSongIndex) * _RequestedSampleRate) + 500) / 1'000;
+
+        _FrameCount = (FrameCount > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) FrameCount;
 
         InitializeFade();
     }
@@ -372,7 +375,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             if (!_CLAPHost.IsPlugInLoaded())
                 throw pfc::exception("No CLAP plug-in loaded into host");
 
-            auto Player = new CLAPPlayer();
+            auto Player = new CLAPPlayer;
 
             _Player = Player;
 
@@ -563,7 +566,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
         // Nuked OPL3
         case PlayerType::NukedOPL3:
         {
-            auto Player = new NukedOPL3Player();
+            auto Player = new NukedOPL3Player;
 
             Player->SetSynth(Preset._NukeSynth);
             Player->SetBankNumber(Preset._NukeBank);
@@ -583,7 +586,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
         // Secret Sauce
         case PlayerType::SecretSauce:
         {
-            auto Player = new SCPlayer();
+            auto Player = new SCPlayer;
 
             fs::path PathName = (const char8_t *) (const char *) CfgSecretSauceDirectoryPath.get();
 
@@ -716,13 +719,24 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
         // Recalculate some sample rate-dependent parameters if the player changed the actual sample rate.
         if (_ActualSampleRate != OldActualSampleRate)
         {
-            _FrameCount = (uint32_t) ::MulDiv((int) _FrameCount, (int) _ActualSampleRate, (int) _RequestedSampleRate);
+            const auto ScaleFrames = [_ActualSampleRate = _ActualSampleRate, OldActualSampleRate](uint32_t Value) noexcept -> uint32_t
+            {
+                if (OldActualSampleRate == 0)
+                    return 0;
+
+                const uint64_t ScaledValue = (((uint64_t) Value * _ActualSampleRate) + (OldActualSampleRate / 2)) / OldActualSampleRate;
+
+                return (ScaledValue > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) ScaledValue;
+            };
+
+            _FrameIndex = ScaleFrames(_FrameIndex);
+            _FrameCount = ScaleFrames(_FrameCount);
 
             if (_FadeRange.HasBegin())
-                _FadeRange.SetBegin((uint32_t) ::MulDiv((int) _FadeRange.Begin(), (int) _ActualSampleRate, (int) _RequestedSampleRate));
+                _FadeRange.SetBegin(ScaleFrames(_FadeRange.Begin()));
 
             if (_FadeRange.HasEnd())
-                _FadeRange.SetEnd((uint32_t) ::MulDiv((int) _FadeRange.End(), (int) _ActualSampleRate, (int) _RequestedSampleRate));
+                _FadeRange.SetEnd(ScaleFrames(_FadeRange.End()));
         }
 
         audioChunk.set_srate(_ActualSampleRate);
@@ -733,23 +747,27 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
     }
 
     // Scale the samples if fading was requested.
-    if (Success && _FadeRange.IsSet())
+    if (Success)
     {
-        uint32_t BlockBegin = _FrameIndex;
-        uint32_t BlockEnd   = _FrameIndex + (uint32_t) audioChunk.get_sample_count();
+        const uint32_t BlockBegin = _FrameIndex;
+        const uint32_t FramesDone = (uint32_t) audioChunk.get_sample_count();
+        const uint64_t BlockEnd64 = (uint64_t) BlockBegin + FramesDone;
+        const uint32_t BlockEnd   = (BlockEnd64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) BlockEnd64;
 
         _FrameIndex = BlockEnd;
 
-        if (BlockEnd >= _FadeRange.Begin())
+        if (_FadeRange.IsSet() && (_FadeRange.Size() != 0) && (BlockEnd >= _FadeRange.Begin()))
         {
+            const uint32_t ChannelCount = audioChunk.get_channel_count();
+
             for (size_t i = std::max(_FadeRange.Begin(), BlockBegin), j = std::min(BlockEnd, _FadeRange.End()); i < j; ++i)
             {
-                audio_sample * Sample = audioChunk.get_data() + (i - BlockBegin) * 2;
+                audio_sample * Samples = audioChunk.get_data() + ((i - BlockBegin) * ChannelCount);
 
-                audio_sample Scale = (audio_sample) (_FadeRange.End() - i) / (audio_sample) _FadeRange.Size();
+                const audio_sample Scale = (audio_sample) (_FadeRange.End() - i) / (audio_sample) _FadeRange.Size();
 
-                Sample[0] *= Scale;
-                Sample[1] *= Scale;
+                for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
+                    Samples[Channel] *= Scale;
             }
 
             if (BlockEnd > _FadeRange.End())
@@ -786,12 +804,13 @@ void input_decoder_t::decode_seek(double timeInSeconds, abort_callback &)
 
     uint32_t Time = (uint32_t) (timeInSeconds * 1'000.);
 
-    if (Time > _LoopRange.End())
-        Time = _LoopRange.Begin() + (Time - _LoopRange.Begin()) % ((_LoopRange.Size() != 0) ? _LoopRange.Size() : 1);
+    if ((_LoopType >= LoopType::LoopWhenDetectedAndFade) && _LoopRange.IsSet() && (_LoopRange.Size() != 0) && (Time >= _LoopRange.End()))
+        Time = _LoopRange.Begin() + ((Time - _LoopRange.Begin()) % _LoopRange.Size());
 
-    const uint32_t FrameIndex = (uint32_t) ::MulDiv((int) Time, (int) _ActualSampleRate, 1'000);
+    const uint64_t FrameIndex64 = (((uint64_t) Time * _ActualSampleRate) + 500) / 1'000;
+    const uint32_t FrameIndex   = (FrameIndex64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) FrameIndex64;
 
-    if ((_FrameCount != 0U) && (FrameIndex >= (_FrameCount - _ActualSampleRate)))
+    if ((_FrameCount != 0U) && (FrameIndex >= _FrameCount))
     {
         _IsEndOfContainer = true;
 
@@ -976,7 +995,9 @@ uint32_t input_decoder_t::GetLength(size_t subSongIndex) noexcept
         if (!_LoopRange.HasEnd())
             _LoopRange.SetEnd(TotalTime);
 
-        TotalTime = _LoopRange.Begin() + (_LoopRange.Size() * _LoopCount) + _FadeTime;
+        const uint64_t Time = (uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount) + _FadeTime;
+
+        TotalTime = (Time > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) Time;
     }
 
     return TotalTime;
@@ -1001,8 +1022,11 @@ void input_decoder_t::InitializeFade() noexcept
         {
             if (_LoopRange.IsSet())
             {
-                uint32_t Begin =         (uint32_t) ::MulDiv((int)(_LoopRange.Begin() + (_LoopRange.Size() * _LoopCount)), (int) _RequestedSampleRate, 1'000);
-                uint32_t End   = Begin + (uint32_t) ::MulDiv((int) _FadeTime,                                              (int) _RequestedSampleRate, 1'000);
+                const uint64_t Begin64    = (((uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount)) * _RequestedSampleRate + 500) / 1'000;
+                const uint64_t FadeFrames = (((uint64_t) _FadeTime * _RequestedSampleRate) + 500) / 1'000;
+
+                uint32_t Begin = (Begin64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) Begin64;
+                uint32_t End   = ((Begin64 + FadeFrames) > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) (Begin64 + FadeFrames);
 
                 _FadeRange.Set(Begin, End);
             }
@@ -1031,7 +1055,7 @@ void input_decoder_t::InitializeFade() noexcept
 /// <summary>
 /// Overrides the selected player depending on the metadata and some configuration settings.
 /// </summary>
-void input_decoder_t::OverridePlayerSelection(preset_t & preset, size_t subSongIndex, abort_callback & abortHandler) noexcept
+void input_decoder_t::OverridePlayerSelection(preset_t & preset, size_t subSongIndex, abort_callback & abortHandler)
 {
     _PlayerType = preset._PlayerType;
     _IsPlayerTypeOverriden = false;
@@ -1092,7 +1116,7 @@ void input_decoder_t::OverridePlayerSelection(preset_t & preset, size_t subSongI
 
         try
         {
-            auto Player = new VSTi::Player;
+            std::unique_ptr<VSTi::Player> Player(new VSTi::Player);
 
             if (Player->LoadVST((const char8_t *) FilePath.c_str()))
             {
@@ -1101,13 +1125,9 @@ void input_decoder_t::OverridePlayerSelection(preset_t & preset, size_t subSongI
 
                 preset._PlugInFilePath = FilePath;
                 preset._VSTiConfig = CfgVSTiConfig[Player->Id];
-
-                delete Player;
             }
         }
-        catch (...)
-        {
-        }
+        catch (...) { }
     }
 }
 
