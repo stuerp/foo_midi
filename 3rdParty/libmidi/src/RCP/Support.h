@@ -15,8 +15,6 @@ namespace rcp
 uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool leaveLast);
 uint32_t BPM2Ticks(uint16_t bpm, uint8_t scale);
 
-const wchar_t * GetFileName(const wchar_t * filePath);
-
 struct buffer_t
 {
     uint8_t * Data = nullptr;
@@ -110,31 +108,15 @@ struct buffer_t
  private:
     void Reset()
     {
-        if (Data != nullptr)
-        {
-            ::free(Data);
+        if (Data == nullptr)
+            return;
 
-            Data = nullptr;
-            Size = 0;
-        }
+        ::free(Data);
+
+        Data = nullptr;
+        Size = 0;
     }
 };
-
-/// <summary>
-/// 
-/// </summary>
-inline uint32_t MulDivCeil(uint32_t val, uint32_t mul, uint32_t div)
-{
-    return (uint32_t) (((uint64_t) val * mul + div - 1) / div);
-}
-
-/// <summary>
-/// 
-/// </summary>
-inline uint32_t MulDivRound(uint32_t val, uint32_t mul, uint32_t div)
-{
-    return (uint32_t) (((uint64_t) val * mul + div / 2) / div);
-}
 
 /// <summary>
 /// 

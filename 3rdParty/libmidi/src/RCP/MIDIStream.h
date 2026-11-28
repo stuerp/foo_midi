@@ -19,33 +19,44 @@ class midi_stream_t
 public:
     typedef uint8_t (* duration_handler_t)(midi_stream_t * fileInfo, uint32_t & duration);
 
-    midi_stream_t() : _Data(), _Size(), _Offs(), _TicksPerBeat(), _Tempo(500'000)
+    midi_stream_t()
     {
         SetDurationHandler(nullptr);
     }
 
-    midi_stream_t(uint32_t size) : _Size(size), _Offs(), _TicksPerBeat(), _Tempo(500'000)
+    midi_stream_t(uint32_t size) : _Size(size)
     {
         _Data = (uint8_t *) ::malloc(_Size);
+
+        SetDurationHandler(nullptr);
     }
 
     virtual ~midi_stream_t()
     {
-        if (_Data != nullptr)
-        {
-            ::free(_Data);
+        if (_Data == nullptr)
+            return;
 
-            _Data = nullptr;
-            _Size = 0;
-            _Offs = 0;
-        }
+        ::free(_Data);
+
+        _Data = nullptr;
+        _Size = 0;
+        _Offs = 0;
     }
 
-    void Reset() { _Offs = 0; }
+    void Reset()
+    {
+        _Offs = 0;
+    }
 
-    void SetDurationHandler(duration_handler_t durationHandler) { _HandleDuration = durationHandler; }
+    void SetDurationHandler(duration_handler_t durationHandler)
+    {
+        _HandleDuration = durationHandler;
+    }
 
-    uint32_t GetTicksPerQuarter() const noexcept { return _TicksPerBeat; }
+    uint32_t GetTicksPerQuarter() const noexcept
+    {
+        return _TicksPerBeat;
+    }
 
     uint32_t GetTempo() const noexcept { return _Tempo; }
     void SetTempo(uint32_t tempo) noexcept { _Tempo = tempo; }
@@ -74,17 +85,17 @@ public:
     {
         Ensure(8);
 
-        WriteBE32(0x4D54726B); // write 'MTrk'
-        WriteBE32(0x00000000); // The correct timestamp will be written later.
+        WriteBE32(0x4D54726B);      // write 'MTrk'
+        WriteBE32(0x00000000);      // The correct timestamp will be written later.
 
-        _State.Offs      = _Offs;
-        _State.Duration = 0;
-        _State.RunningStatus    = 0x00;
+        _State.Offs          = _Offs;
+        _State.Duration      = 0;
+        _State.RunningStatus = 0x00;
     }
 
     void EndWriteMIDITrack()
     {
-        uint32_t Size = _Offs - _State.Offs;
+        const uint32_t Size = _Offs - _State.Offs;
 
         uint8_t * p = &_Data[_State.Offs - 0x04];
 
@@ -195,7 +206,7 @@ public:
 
     void Ensure(uint32_t bytesNeeded)
     {
-        uint32_t NewOffs = _Offs + bytesNeeded;
+        const uint32_t NewOffs = _Offs + bytesNeeded;
 
         if (NewOffs <= _Size)
             return;
@@ -318,21 +329,19 @@ private:
     }
 
 private:
-    uint8_t * _Data;
-    uint32_t _Size;
-    uint32_t _Offs;
+    uint8_t * _Data = nullptr;
+    uint32_t _Size  = 0;
+    uint32_t _Offs  = 0;
 
-    uint32_t _TicksPerBeat; // Ticks per beat or quarter note
-    uint32_t _Tempo;
+    uint32_t _TicksPerBeat  = 0; // Ticks per beat or quarter note
+    uint32_t _Tempo         = 500'000;
 
     struct midi_state_t
     {
-        uint32_t Offs;      // Offset in the track data in the MIDI data
-        uint32_t Duration;  // Duration of the current note
-        uint8_t  Channel;
-        uint8_t  RunningStatus;
-
-        midi_state_t() : Offs(), Duration(), Channel(), RunningStatus() { }
+        uint32_t Offs           = 0; // Offset in the track data in the MIDI data
+        uint32_t Duration       = 0; // Duration of the current note
+        uint8_t  Channel        = 0;
+        uint8_t  RunningStatus  = 0;
     };
 
     midi_state_t _State;

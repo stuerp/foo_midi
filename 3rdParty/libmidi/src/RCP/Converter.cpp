@@ -309,7 +309,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
         }
 
         {
-            uint32_t Tempo = BPM2Ticks(RCP._Tempo, 64);
+            const uint32_t Tempo = BPM2Ticks(RCP._Tempo, 64);
 
             MIDIStream.SetTempo(Tempo);
             MIDIStream.WriteMetaEvent(midi::SetTempo, Tempo, 3);
@@ -361,6 +361,11 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
             // Add a delay of ~400 ms.
             {
+                auto MulDivRound = [](uint32_t val, uint32_t mul, uint32_t div) -> uint32_t
+                {
+                    return (uint32_t) (((uint64_t) val * mul + div / 2) / div);
+                };
+
                 uint32_t Delay = MulDivRound(400, MIDIStream.GetTicksPerQuarter() * 1000, MIDIStream.GetTempo()); // (N ms / 1,000 ms) / (tempoInTicks / 1,000,000)
 
                 uint32_t Timestamp = MIDIStream.GetDuration() + Delay;
@@ -571,7 +576,7 @@ void converter_t::ConvertControl(const buffer_t & ctrlData, buffer_t & midiData,
 /// </summary>
 uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t minLoopTicks, uint8_t verbose)
 {
-    uint32_t maxTicks = 0;
+    uint32_t MaxTicks = 0;
 
     for (auto & Track : tracks)
     {
@@ -586,18 +591,19 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
         else
             Duration = Track.Duration;
 
-        if (maxTicks < Duration)
-            maxTicks = Duration;
+        if (MaxTicks < Duration)
+            MaxTicks = Duration;
     }
 
-    uint16_t adjustCnt = 0;
+    uint16_t AdjustCount = 0;
+
     uint32_t i = 0;
 
     for (auto & RCPTrack : tracks)
     {
         uint32_t Duration = 0;
 
-        uint32_t LoopTicks = RCPTrack.LoopCount ? (RCPTrack.Duration - RCPTrack.LoopStartTick) : 0;
+        uint32_t LoopTicks = (RCPTrack.LoopCount != 0) ? (RCPTrack.Duration - RCPTrack.LoopStartTick) : 0;
 
         // Ignore tracks with very short loops.
         if (LoopTicks < minLoopTicks)
@@ -612,11 +618,13 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
         // Heuristic: The track needs additional loops, if the longest track is longer than the current track + 1/4 loop.
         Duration = RCPTrack.Duration + LoopTicks * (RCPTrack.LoopCount - 1);
 
-        if (Duration + LoopTicks / 4 < maxTicks)
+        if (Duration + LoopTicks / 4 < MaxTicks)
         {
-            Duration = maxTicks - RCPTrack.LoopStartTick; // desired length of the loop
+            Duration = MaxTicks - RCPTrack.LoopStartTick; // desired length of the loop
+
             RCPTrack.LoopCount = (uint16_t)((Duration + LoopTicks / 3) / LoopTicks);
-            adjustCnt++;
+
+            AdjustCount++;
 
             #ifdef _RCP_VERBOSE
             if (verbose & 0x01)
@@ -627,7 +635,7 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
         ++i;
     }
 
-    return adjustCnt;
+    return AdjustCount;
 }
 
 /// <summary>

@@ -691,7 +691,7 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
 
     if (_Player)
     {
-        auto OldActualSampleRate = _ActualSampleRate;
+        const auto OldActualSampleRate = _ActualSampleRate;
 
         _Player->SetAbortHandler(&abortHandler);
 
@@ -700,9 +700,9 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
 
         audioChunk.set_data_size((t_size) FrameCount * ChannelCount);
 
-        audio_sample * FrameData = audioChunk.get_data();
+        audio_sample * const FrameData = audioChunk.get_data();
 
-        uint32_t FramesDone = _Player->Play(FrameData, FrameCount);
+        const uint32_t FramesDone = _Player->Play(FrameData, FrameCount);
 
         if (FramesDone == 0)
         {
@@ -719,12 +719,10 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
         // Recalculate some sample rate-dependent parameters if the player changed the actual sample rate.
         if (_ActualSampleRate != OldActualSampleRate)
         {
-            const auto ScaleFrames = [_ActualSampleRate = _ActualSampleRate, OldActualSampleRate](uint32_t Value) noexcept -> uint32_t
+            #pragma warning(disable: 4820)
+            const auto ScaleFrames = [&, OldActualSampleRate](uint32_t value) noexcept -> uint32_t
             {
-                if (OldActualSampleRate == 0)
-                    return 0;
-
-                const uint64_t ScaledValue = (((uint64_t) Value * _ActualSampleRate) + (OldActualSampleRate / 2)) / OldActualSampleRate;
+                const uint64_t ScaledValue = (((uint64_t) value * _ActualSampleRate) + (OldActualSampleRate / 2)) / OldActualSampleRate;
 
                 return (ScaledValue > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) ScaledValue;
             };

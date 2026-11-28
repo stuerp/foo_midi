@@ -1,5 +1,5 @@
 
-/** $VER: RunningNotes.h (2025.06.09) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
+/** $VER: RunningNotes.h (2026.11.28) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
 
 #pragma once
 
@@ -7,37 +7,27 @@
 
 #include "MIDIStream.h"
 
+#include <array>
+
 namespace rcp
 {
 
 struct running_note_t
 {
-    running_note_t() : Channel(), Code(), Velocity(), Duration()
-    {
-    }
-
-    uint8_t Channel;
-    uint8_t Code;
-    uint8_t Velocity;
-    uint32_t Duration;
+    uint8_t Channel     = 0;
+    uint8_t Code        = 0;
+    uint8_t Velocity    = 0;
+    uint32_t Duration   = 0;
 };
 
 class running_notes_t
 {
 public:
-    running_notes_t()
-    {
-        Reset();
-    }
+    running_notes_t() = default;
 
     void Reset()
     {
         _Count = 0;
-
-        _Notes.clear();
-
-        for (size_t i = 0; i < MaxItems; ++i)
-            _Notes.push_back(running_note_t());
     }
 
     void Add(uint8_t channel, uint8_t note, uint8_t velOff, uint32_t length);
@@ -45,10 +35,10 @@ public:
     uint32_t Flush(midi_stream_t & midiStream, bool shorten);
 
 public:
-    static const size_t MaxItems = 32;
+    static constexpr size_t MaxItems = 32;
 
-    size_t _Count;
-    std::vector<running_note_t> _Notes;
+    std::array<running_note_t, MaxItems> _Notes;
+    size_t _Count = 0;
 };
 
 }

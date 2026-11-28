@@ -9,13 +9,21 @@
 namespace rcp
 {
 
+/// <summary>
+/// 
+/// </summary>
+inline uint32_t MulDivCeil(uint32_t val, uint32_t mul, uint32_t div)
+{
+    return (uint32_t) (((uint64_t) val * mul + div - 1) / div);
+}
+
 // Optional callback for injecting raw data before writing a MIDI timestamp. Returning non-zero makes it skip writing the timestamp.
 uint8_t (* midi_stream_t::_HandleDuration)(midi_stream_t * midiStream, uint32_t & duration);
 
 /// <summary>
 /// Writes a Roland SysEx message in chunks.
 /// </summary>
-void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, const uint8_t * data, uint32_t size, uint8_t opts, uint32_t blockSize)
+void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, const uint8_t * data, uint32_t size, uint8_t flags, uint32_t blockSize)
 {
     uint32_t Data = ((address & 0x00007F) >> 0) | ((address & 0x007F00) >> 1) | ((address & 0x7F0000) >> 2);
 
@@ -24,7 +32,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
         uint32_t Size    = std::min(size - Offs, blockSize);
         uint32_t syxOffs = ((Data & 0x00007F) << 0) | ((Data & 0x003F80) << 1) | ((Data & 0x1FC000) << 2);
 
-        WriteRolandSysEx(syxHdr, syxOffs, data + Offs, Size, opts);
+        WriteRolandSysEx(syxHdr, syxOffs, data + Offs, Size, flags);
 
         Data += Size;
         Offs += Size;
@@ -34,7 +42,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
 /// <summary>
 /// Writes a Roland SysEx message.
 /// </summary>
-void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, const uint8_t * data, uint32_t size, uint8_t opts)
+void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, const uint8_t * data, uint32_t size, uint8_t flags)
 {
     const uint32_t Size = 0x09 + size;
 
@@ -60,7 +68,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
     {
         uint8_t Checksum = 0;
 
-        for (uint32_t i = 0x04; i < 0x07 + size; i++)
+        for (uint32_t i = 0x04; i < 0x07 + size; ++i)
             Checksum += _Data[_Offs + i];
 
         _Data[_Offs + size + 0x07] = (uint8_t) ((-Checksum) & 0x7F);
@@ -70,7 +78,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
 
     _Offs += Size;
 
-    if (opts & SYXOPT_DELAY)
+    if (flags & SYXOPT_DELAY)
         _State.Duration += MulDivCeil(1 + Size, _TicksPerBeat * 320, _Tempo); // F0 status code + data size
 }
 

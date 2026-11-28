@@ -189,6 +189,23 @@ private:
     static uint16_t BalanceTrackTimes(std::vector<track_t> & rcpTracks, uint32_t minLoopTicks, uint8_t verbose);
     static uint8_t HandleDuration(midi_stream_t * fileInfo, uint32_t & duration);
 
+    /// <summary>
+    /// Gets the address of the file name in the specified file path.
+    /// </summary>
+    static const wchar_t * GetFileName(const wchar_t * filePath)
+    {
+        const wchar_t * Sep1 = ::wcsrchr(filePath, '/');
+        const wchar_t * Sep2 = ::wcsrchr(filePath, '\\');
+
+        if (Sep1 == nullptr)
+            Sep1 = Sep2;
+        else
+        if ((Sep2 != nullptr) && (Sep2 > Sep1))
+            Sep1 = Sep2;
+
+        return (Sep1 != nullptr) ? (Sep1 + 1) : filePath;
+    }
+
 public:
     options_t _Options;
 

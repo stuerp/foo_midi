@@ -931,7 +931,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                         if (CmdP1 == 0)
                             CmdP1 = 64;
 
-                        uint32_t Ticks = BPM2Ticks(_Tempo, CmdP1);
+                        const uint32_t Ticks = BPM2Ticks(_Tempo, CmdP1);
 
                     #ifdef _RCP_VERBOSE
                         ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Set tempo to %u bpm / %u ticks.\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), _Tempo, Ticks);

@@ -645,7 +645,7 @@ void player_t::SetSampleRate(uint32_t sampleRate)
         return;
 
     #pragma warning(disable: 4820)
-    const auto ScaleFrames = [sampleRate, this](uint32_t value) noexcept -> uint32_t
+    const auto ScaleFrames = [&, sampleRate](uint32_t value) noexcept -> uint32_t
     {
         const uint64_t ScaledValue = (((uint64_t) value * sampleRate) + (_SampleRate / 2)) / _SampleRate;
 

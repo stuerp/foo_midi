@@ -1,5 +1,5 @@
 
-/** $VER: RunningNotes.cpp (2025.03.21) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
+/** $VER: RunningNotes.cpp (2026.11.28) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
 
 #include "pch.h"
 
@@ -92,7 +92,7 @@ size_t running_notes_t::Update(midi_stream_t & stream, uint32_t & duration)
                 }
             }
 
-            ExpiredNotes++;
+            ++ExpiredNotes;
 
             if (--_Count == 0)
                 break;

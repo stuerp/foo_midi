@@ -18,10 +18,7 @@
     <ClCompile Include="src\MIDIProcessorXMI.cpp" />
     <ClCompile Include="src\RCP\CM6.cpp" />
     <ClCompile Include="src\RCP\GSD.cpp" />
-    <ClCompile Include="src\RCP\MIDIStream.cpp" />
     <ClCompile Include="src\RCP\RCP.cpp" />
-    <ClCompile Include="src\RCP\RunningNotes.cpp" />
-    <ClCompile Include="src\RCP\Support.cpp" />
     <ClCompile Include="src\SMAF\MMF.cpp" />
     <ClCompile Include="src\SysEx.cpp" />
     <ClCompile Include="src\Tables.cpp" />
@@ -30,10 +27,13 @@
     <ClCompile Include="src\MMD\Stream.cpp" />
     <ClCompile Include="src\MMD\RunningNotes.cpp" />
     <ClCompile Include="src\MMD\Converter.cpp" />
-    <ClCompile Include="src\RCP\Converter.cpp" />
     <ClCompile Include="src\MIDIProcessorMIDI2.cpp" />
     <ClCompile Include="src\MIDI2.cpp" />
     <ClCompile Include="src\HMIProcessor.cpp" />
+    <ClCompile Include="src\RCP\Converter.cpp" />
+    <ClCompile Include="src\RCP\MIDIStream.cpp" />
+    <ClCompile Include="src\RCP\RunningNotes.cpp" />
+    <ClCompile Include="src\RCP\Support.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Exception.h" />
@@ -43,10 +43,7 @@
     <ClInclude Include="src\MIDIContainer.h" />
     <ClInclude Include="src\Range.h" />
     <ClInclude Include="src\MIDIProcessor.h" />
-    <ClInclude Include="src\RCP\MIDIStream.h" />
     <ClInclude Include="src\RCP\RCP.h" />
-    <ClInclude Include="src\RCP\RunningNotes.h" />
-    <ClInclude Include="src\RCP\Support.h" />
     <ClInclude Include="src\SMAF\MMF.h" />
     <ClInclude Include="src\SysEx.h" />
     <ClInclude Include="src\Tables.h" />
@@ -58,6 +55,9 @@
     <ClInclude Include="src\HMPProcessor.h" />
     <ClInclude Include="src\HMIProcessor.h" />
     <ClInclude Include="src\RCPProcessor.h" />
+    <ClInclude Include="src\RCP\MIDIStream.h" />
+    <ClInclude Include="src\RCP\RunningNotes.h" />
+    <ClInclude Include="src\RCP\Support.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />
