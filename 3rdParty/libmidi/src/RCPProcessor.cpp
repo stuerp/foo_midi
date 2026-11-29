@@ -54,11 +54,11 @@ bool processor_t::IsRCP(bytes_t const & data, const std::wstring & fileExtension
 /// </summary>
 bool processor_t::Process(bytes_t const & data, const std::wstring & filePath, container_t & container)
 {
-    rcp::converter_t RCPConverter;
+    rcp::converter_t Converter;
 
-    RCPConverter.SetFilePath(filePath);
+    Converter.SetFilePath(filePath);
 
-    rcp::options_t & Options = RCPConverter._Options;
+    rcp::options_t & Options = Converter._Options;
 
     Options.RCPLoopExpansion   = _Options.LoopExpansion;
 
@@ -76,7 +76,7 @@ bool processor_t::Process(bytes_t const & data, const std::wstring & filePath, c
 
         SrcData.Copy(data.data(), data.size());
 
-        RCPConverter.ToSMF(SrcData, DstData);
+        Converter.ToSMF(SrcData, DstData);
     }
 
     bytes_t Data;

@@ -33,9 +33,9 @@
     <ClInclude Include="src\HMIProcessor.h" />
     <ClInclude Include="src\HMPProcessor.h" />
     <ClInclude Include="src\MIDI2.h" />
-    <ClCompile Include="src\MIDIProcessorMIDI2.cpp" />
-    <ClCompile Include="src\MIDIProcessorMMD.cpp" />
-    <ClCompile Include="src\MIDIProcessorTST.cpp" />
+    <ClCompile Include="src\MIDI2Processor.cpp" />
+    <ClCompile Include="src\MMDProcessor.cpp" />
+    <ClCompile Include="src\TSTProcessor.cpp" />
     <ClCompile Include="src\MMD\Converter.cpp">
       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)ConverterMMD.o</ObjectFileName>
       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)ConverterMMD.o</ObjectFileName>
@@ -63,25 +63,19 @@
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="src\MIDIContainer.cpp" />
-    <ClCompile Include="src\MIDIProcessorGMF.cpp" />
+    <ClCompile Include="src\GMFProcessor.cpp" />
     <ClCompile Include="src\MIDIProcessor.cpp" />
     <ClCompile Include="src\HMPProcessor.cpp" />
-    <ClCompile Include="src\MIDIProcessorLDS.cpp" />
-    <ClCompile Include="src\MIDIProcessorMDS.cpp" />
-    <ClCompile Include="src\MIDIProcessorMMF.cpp" />
-    <ClCompile Include="src\MIDIProcessorMUS.cpp" />
+    <ClCompile Include="src\LDSProcessor.cpp" />
+    <ClCompile Include="src\MDSProcessor.cpp" />
+    <ClCompile Include="src\MMFProcessor.cpp" />
+    <ClCompile Include="src\MUSProcessor.cpp" />
     <ClCompile Include="src\RCPProcessor.cpp" />
-    <ClCompile Include="src\MIDIProcessorRMI.cpp" />
-    <ClCompile Include="src\MIDIProcessorSMF.cpp" />
-    <ClCompile Include="src\MIDIProcessorXMF.cpp" />
-    <ClCompile Include="src\MIDIProcessorXMI.cpp" />
-    <ClCompile Include="src\RCP\CM6.cpp" />
-    <ClCompile Include="src\RCP\Converter.cpp" />
-    <ClCompile Include="src\RCP\GSD.cpp" />
-    <ClCompile Include="src\RCP\MIDIStream.cpp" />
-    <ClCompile Include="src\RCP\RCP.cpp" />
-    <ClCompile Include="src\RCP\RunningNotes.cpp" />
-    <ClCompile Include="src\RCP\Support.cpp" />
+    <ClCompile Include="src\RMIProcessor.cpp" />
+    <ClCompile Include="src\SMFProcessor.cpp" />
+    <ClCompile Include="src\XMFProcessor.cpp" />
+    <ClCompile Include="src\XMIProcessor.cpp" />
+    <ClCompile Include="src\RCP.cpp" />
     <ClCompile Include="src\SMAF\MMF.cpp" />
     <ClCompile Include="src\SysEx.cpp" />
     <ClCompile Include="src\Tables.cpp" />
@@ -99,10 +93,7 @@
     <ClInclude Include="src\Range.h" />
     <ClInclude Include="src\MIDIProcessor.h" />
     <ClInclude Include="src\RCPProcessor.h" />
-    <ClInclude Include="src\RCP\MIDIStream.h" />
-    <ClInclude Include="src\RCP\RCP.h" />
-    <ClInclude Include="src\RCP\RunningNotes.h" />
-    <ClInclude Include="src\RCP\Support.h" />
+    <ClInclude Include="src\RCP.h" />
     <ClInclude Include="src\SMAF\MMF.h" />
     <ClInclude Include="src\SysEx.h" />
     <ClInclude Include="src\Tables.h" />
