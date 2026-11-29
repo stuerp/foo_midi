@@ -1,5 +1,5 @@
 
-/** $VER: RIFFReader.h (2025.04.30) P. Stuer **/
+/** $VER: RIFFReader.h (2026.11.29) P. Stuer **/
 
 #pragma once
 
@@ -21,13 +21,9 @@ namespace riff
 class reader_t
 {
 public:
-    reader_t() noexcept : _Stream(), _Options(), _Header()
-    {
-    }
+    reader_t() = default;
 
-    virtual ~reader_t()
-    {
-    }
+    virtual ~reader_t() = default;
 
     enum option_t
     {
@@ -91,9 +87,9 @@ protected:
     }
 
 protected:
-    msc::stream_t * _Stream;
-    option_t _Options;
-    chunk_header_t _Header;
+    msc::stream_t * _Stream = nullptr;
+    option_t _Options { };
+    chunk_header_t _Header { };
 };
 
 /// <summary>
