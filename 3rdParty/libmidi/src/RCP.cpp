@@ -2676,36 +2676,40 @@ static uint16_t ConvertRCPSysExToMIDISysEx(const uint8_t * srcData, uint16_t src
         {
             switch (Data)
             {
-                case 0x80:
+                case 0x80: // Put data value (cmdP1)
                     Data = p1;
                     break;
 
-                case 0x81:
+                case 0x81: // Put data value (cmdP2)
                     Data = p2;
                     break;
 
-                case 0x82:
+                case 0x82: // Put data value (channel)
                     Data = channel;
                     break;
 
-                case 0x83: // Initialize Roland cChecksum.
+                case 0x83: // Initialize the Roland checksum.
                     Checksum = 0;
                     break;
 
-                case 0x84: // Store Roland checksum.
+                case 0x84: // Store the Roland checksum.
                     Data = (uint8_t) ((0x100 - Checksum) & 0x7F);
                     break;
 
                 case 0xF7: // SysEx end
+                {
                     dstData[n++] = Data;
 
                     return n;
+                }
 
                 default:
+                {
                 #ifdef _RCP_VERBOSE
                     ::printf("Warning: Unknown SysEx command 0x%02X found in SysEx data.\n", Data);
                 #endif
                     break;
+                }
             }
         }
 
