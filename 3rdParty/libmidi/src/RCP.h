@@ -581,8 +581,8 @@ public:
     void ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, track_t * track, midi_stream_t & midiStream) const;
 
 private:
-    uint16_t GetCommandSize(const uint8_t * data, uint32_t size, size_t offset, uint8_t flags) const noexcept;
-    uint16_t GetCommand(const uint8_t * srcData, uint32_t srcSize, size_t & srcOffset, uint8_t * dstData, uint32_t dstSize, uint8_t flags) const noexcept;
+    uint16_t GetCommandListSize(const uint8_t * data, uint32_t size, size_t offset, uint8_t flags) const noexcept;
+    uint16_t GetCommandList(const uint8_t * srcData, uint32_t srcSize, size_t & srcOffset, uint8_t * dstData, uint32_t dstSize, uint8_t flags) const noexcept;
 
 public:
     uint8_t _Version            = 0;
