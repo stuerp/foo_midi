@@ -97,10 +97,9 @@ To create the component first build the x64 configuration and next the x86 confi
 
 ## Change Log
 
-v3.4.0.0-alpha4, 2026-12-01
+v3.4.0.0-alpha5, 2026-xx-xx
 
-- Fixed: Note Transposition only work on channel 1.
-- Fixed: Buffer overflow in the Recomposer converter when encountering extra large SysEx events.
+-
 
 You can read the full history [here](docs/History.md).
 

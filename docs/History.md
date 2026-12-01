@@ -1,6 +1,11 @@
 
 # foo_midi History
 
+v3.4.0.0-alpha4, 2026-12-01
+
+- Fixed: Note Transposition only work on channel 1.
+- Fixed: Buffer overflow in the Recomposer converter when encountering extra large SysEx events.
+
 v3.4.0.0-alpha3, 2026-11-27
 
 - Improved: Changed CLAP host implementation to support [S-MU2000](https://github.com/tarboh/S-MU2000) CLAP plugin.
