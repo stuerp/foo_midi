@@ -1758,13 +1758,13 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                             ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Send SysEx,", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < Size; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                ::printf(" %02X", Buffer.Data[i]);
 
                             ::putchar('\n');
                         }
                         #endif
 
-                        midiStream.WriteEvent(midi::SysEx, Temp, Size);
+                        midiStream.WriteEvent(midi::SysEx, Buffer.Data, Size);
 
                         break;
                     }

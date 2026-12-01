@@ -244,7 +244,6 @@
     <None Include="README.md" />
     <None Include=".gitattributes" />
     <None Include=".gitignore" />
-    <None Include=".gitmodules" />
     <None Include="Infrastructure\cpp.hint" />
   </ItemGroup>
   <ItemGroup>

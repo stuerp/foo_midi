@@ -1,3 +1,0 @@
-[submodule "3rdParty/libsf"]
-	path = 3rdParty/libsf
-	url = https://github.com/stuerp/libsf.git
