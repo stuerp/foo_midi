@@ -1660,8 +1660,6 @@ void container_t::DetectLoops(bool detectXMILoops, bool detectMarkerLoops, bool 
 
                     bytes_t Name(Event.Data.begin() + 2, Event.Data.end());
 
-//                  Event.GetData(Name.data(), 2, Size);
-
                     if ((Size == 9) && (::_strnicmp((const char *) Name.data(), "loopStart", 9) == 0))
                     {
                         if (!_Loops[SubSongIndex].HasBegin() || (Event.Time < _Loops[SubSongIndex].Begin()))

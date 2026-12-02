@@ -69,19 +69,19 @@ bool processor_t::Process(bytes_t const & data, const std::wstring & filePath, c
     Options.KeepMutedChannels  = _Options.KeepMutedChannels;
     Options.IncludeControlData = _Options.IncludeControlData;
 
-    rcp::buffer_t DstData;
+    std::vector<uint8_t> DstData;
 
     {
-        rcp::buffer_t SrcData;
+        std::vector<uint8_t> SrcData;
 
-        SrcData.Copy(data.data(), data.size());
+        SrcData = data;
 
         Converter.ToSMF(SrcData, DstData);
     }
 
     bytes_t Data;
 
-    Data.insert(Data.end(), DstData.Data, DstData.Data + DstData.Size);
+    Data.insert(Data.end(), DstData.begin(), DstData.end());
 
     bool Result = midi::processor_t::Process(Data, filePath.c_str(), container);
 

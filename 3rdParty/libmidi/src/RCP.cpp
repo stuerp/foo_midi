@@ -4,6 +4,7 @@
 #include "pch.h"
 
 #include <array>
+#include <filesystem>
 
 #include "RCP.h"
 
@@ -106,7 +107,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
     _Data[_Offs + 0x05] = (address >>  8) & 0x7F;
     _Data[_Offs + 0x06] = (address >>  0) & 0x7F;
 
-    ::memcpy(_Data + (_Offs + 0x07), data, size);
+    ::memcpy(_Data.data() + (_Offs + 0x07), data, size);
 
     {
         uint8_t Checksum = 0;
@@ -245,26 +246,52 @@ uint32_t running_notes_t::Flush(midi_stream_t & stream, bool shorten)
 }
 
 /// <summary>
-/// 
+/// Reads a file completely into a byte vector.
 /// </summary>
-void gsd_t::Read(const buffer_t & data)
+void ReadFile(const wchar_t * filePath, std::vector<uint8_t> & buffer)
 {
-    uint8_t FileType = converter_t::GetFileType(data);
+    FILE * fp = nullptr;
+
+    if (::_wfopen_s(&fp, filePath, L"rb") != 0)
+        throw std::runtime_error(std::format("Failed to open \"{}\" for reading: error {}", msc::WideToUTF8(filePath).c_str(), errno));
+
+    if (fp == nullptr)
+        return;
+
+    ::fseek(fp, 0, SEEK_END);
+
+    const auto Size = (uint32_t) std::min(::ftell(fp), (long) 0x100000);
+
+    ::fseek(fp, 0, SEEK_SET);
+
+    buffer.resize(Size);
+
+    ::fread(buffer.data(), 1, Size, fp);
+
+    ::fclose(fp);
+}
+
+/// <summary>
+/// Initializes the GS data from a byte vector.
+/// </summary>
+void gsd_t::Initialize(const std::vector<uint8_t> & data)
+{
+    const uint8_t FileType = converter_t::GetFileType(data);
 
     if (FileType != 0x11)
-        throw std::runtime_error("Invalid CM6 control file");
+        throw std::runtime_error("Invalid GSD control file");
 
-    if (data.Size < 0x0A71)
+    if (data.size() < 0x0A71)
         throw std::runtime_error("Insufficient data");
 
     _Data = data;
 
-    sysParams    = &_Data.Data[0x0020];
-    reverbParams = &_Data.Data[0x0027];
-    chorusParams = &_Data.Data[0x002E];
-    partParams   = &_Data.Data[0x0036];
-    drumSetup    = &_Data.Data[0x07D6];
-    masterTune   = &_Data.Data[0x0A6E];
+    System       = &_Data[0x0020]; // System area
+    ReverbParams = &_Data[0x0027]; // Reverb parameters
+    ChorusParams = &_Data[0x002E]; // Chorus parameters
+    PartParams   = &_Data[0x0036]; // 16 part records, 16 x 0x7A
+    DrumSetup    = &_Data[0x07D6]; // 2 drum-setup records, 2 x 0x14C
+    MasterTune   = &_Data[0x0A6E]; // Master-tuning data
 }
 
 /// <summary>
@@ -349,41 +376,44 @@ static void ConvertParameter2Bulk(const uint8_t * srcData, uint8_t * dstData)
 }
 
 /// <summary>
-/// 
+/// Initializes the CM6 data from a byte vector.
 /// </summary>
-void cm6_t::Read(const buffer_t & data)
+void cm6_t::Initialize(const std::vector<uint8_t> & data)
 {
-    uint8_t FileType = converter_t::GetFileType(data);
+    const uint8_t FileType = converter_t::GetFileType(data);
 
     if (FileType != 0x10)
         throw std::runtime_error("Invalid CM6 control file");
 
-    if (data.Size < 0x5849)
+    if (data.size() < 0x5849)
         throw std::runtime_error("Insufficient data");
 
     _Data = data;
 
-    DeviceType = _Data.Data[0x001A];
+    DeviceType = _Data[0x001A];
 
-    Comment.Assign(&_Data.Data[0x0040], 0x40);
+    Comment.Assign(&_Data[0x0040], 0x40);
 
-    laSystem     = &_Data.Data[0x0080];
-    laChnVol     = &_Data.Data[0x0097];
-    laPatchTemp  = &_Data.Data[0x00A0];
-    laRhythmTemp = &_Data.Data[0x0130];
-    laTimbreTemp = &_Data.Data[0x0284];
-    laPatchMem   = &_Data.Data[0x0A34];
-    laTimbreMem  = &_Data.Data[0x0E34];
-    pcmPatchTemp = &_Data.Data[0x4E34];
-    pcmPatchMem  = &_Data.Data[0x4EB2];
-    pcmSystem    = &_Data.Data[0x5832];
-    pcmChnVol    = &_Data.Data[0x5843];
+    // LA (Linear Arithmetic synthesis), Roland’s synthesis method used by the CM-32L / MT-32 compatible half of the CM-64.
+    CM32LSystem         = &_Data[0x0080]; // LA system area
+    CM32LChannelVolumes = &_Data[0x0097]; // 9 bytes, 1 volume byte per LA part (8 melodic + 1 rhythm)
+    CM32LTempPatches    = &_Data[0x00A0]; // 9 x 16 byte records
+    CM32LTempRhythm     = &_Data[0x0130]; // 85 x 4 bytes for MIDI notes 24 through 108: Timbre / Output Level / Panpot / ReverbSwitch
+    CM32LTempTimbres    = &_Data[0x0284]; // 8 x 246 byte records
+    CM32LPatchMemory    = &_Data[0x0A34]; // 128 x 8 byte records: TimbreGroup / TimbreNumber / KeyShift / FineTune / BendRange / AssignMode / ReverbSwitch / Reserved
+    CM32LTimbreMemory   = &_Data[0x0E34]; // 64 x 256 byte records
+
+    // CM-32P
+    CM32PTempPatches    = &_Data[0x4E34]; // 6 x 21 byte records, 1 per CM-32P part
+    CM32PPatchMemory    = &_Data[0x4EB2]; // 128 x 19 byte records, 128 PCM patches
+    CM32PSystem         = &_Data[0x5832]; // CM-32P global/system data
+    CM32PChannelVolumes = &_Data[0x5843]; // 6 bytes, 1 volume byte per PCM part
 }
 
 /// <summary>
 /// Converts the RCP data.
 /// </summary>
-void converter_t::ToSMF(const buffer_t & srcData, buffer_t & dstData, const std::wstring & dstType)
+void converter_t::ToSMF(const std::vector<uint8_t> & srcData, std::vector<uint8_t> & dstData, const std::wstring & dstType)
 {
     uint8_t FileType = converter_t::GetFileType(srcData);
 
@@ -427,7 +457,7 @@ void converter_t::ToSMF(const buffer_t & srcData, buffer_t & dstData, const std:
 /// <summary>
 /// Converts an RCP sequence.
 /// </summary>
-void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
+void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vector<uint8_t> & midData)
 {
     rcp_t RCP(_Options);
 
@@ -442,7 +472,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
     size_t Offset = 0;
 
-    const uint8_t * RCPData = rcpData.Data;
+    const uint8_t * RCPData = rcpData.data();
 
     if (RCP._Version == 2)
     {
@@ -516,7 +546,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
         for (auto & Track : RCPTracks)
         {
-            if (TrackOffset >= rcpData.Size)
+            if (TrackOffset >= rcpData.size())
             {
             #ifdef _RCP_VERBOSE
                 ::printf("%04X: Warning: Insufficient track data.\n", (int) TrackOffset);
@@ -527,7 +557,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
                 break;
             }
 
-            RCP.ParseTrack(rcpData.Data, rcpData.Size, TrackOffset, &Track);
+            RCP.ParseTrack(rcpData.data(), rcpData.size(), TrackOffset, &Track);
 
             Track.LoopCount = (uint16_t) ((Track.LoopStartOffs != 0) ? _Options.RCPLoopExpansion : 0);
             TrackOffset += Track.Size;
@@ -547,11 +577,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
     if (_Options.IncludeControlData)
     {
-        wchar_t FilePath[260];
-
-        ::wcscpy_s(FilePath, _countof(FilePath), _FilePath.c_str());
-
-        wchar_t * FileName = (wchar_t *) GetFileName(FilePath); *FileName = '\0';
+        std::filesystem::path FilePath(_FilePath);
 
         char FileNameA[260];
 
@@ -560,24 +586,24 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
         {
             ::memcpy(FileNameA, RCP._CM6FileName.Data, RCP._CM6FileName.Len), FileNameA[RCP._CM6FileName.Len] = '\0';
 
-            ::wcscat_s(FilePath, _countof(FilePath), msc::UTF8ToWide(FileNameA).c_str());
-
-            buffer_t CM6Data;
+           FilePath.replace_filename(FileNameA);
 
             try
             {
-                CM6Data.ReadFile(FilePath);
+                std::vector<uint8_t> Data;
 
-                CM6.Read(CM6Data);
+                ReadFile(FilePath.c_str(), Data);
+
+                CM6.Initialize(Data);
 
                 #ifdef _RCP_VERBOSE
-                ::wprintf(L"Using CM6 %s control file \"%.*hs\".\n", (CM6.DeviceType ? L"CM-64" : L"MT-32"), RCP._CM6FileName.Len, RCP._CM6FileName.Data);
+                ::wprintf(L"Using CM6 %s control file \"%.*hs\".\n", ((CM6.DeviceType != 0) ? L"CM-64" : L"MT-32"), RCP._CM6FileName.Len, RCP._CM6FileName.Data);
                 #endif
                 ControlTrackCount++;
             }
             catch (std::exception & e)
             {
-                throw std::runtime_error(std::string("Failed to load CM6 control file: ") + e.what());
+                throw std::runtime_error(std::format("Failed to load CM6 control file \"{}\": {}", FileNameA, e.what()));
             }
         }
 
@@ -586,15 +612,15 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
         {
             ::memcpy(FileNameA, RCP._GSD1FileName.Data, RCP._GSD1FileName.Len), FileNameA[RCP._GSD1FileName.Len] = '\0';
 
-            ::wcscat_s(FilePath, _countof(FilePath), msc::UTF8ToWide(FileNameA).c_str());
-
-            buffer_t GSDData;
+            FilePath.replace_filename(FileNameA);
 
             try
             {
-                GSDData.ReadFile(FilePath);
+                std::vector<uint8_t> Data;
 
-                GSD1.Read(GSDData);
+                ReadFile(FilePath.c_str(), Data);
+
+                GSD1.Initialize(Data);
 
                 #ifdef _RCP_VERBOSE
                 ::printf("Using GSD control file \"%.*hs\".\n", RCP._GSD1FileName.Len, RCP._GSD1FileName.Data);
@@ -603,24 +629,24 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
             }
             catch (std::exception & e)
             {
-                throw std::runtime_error(std::string("Failed to load GSD control file: ") + e.what());
+                throw std::runtime_error(std::format("Failed to load GSD control file \"{}\": {}", FileNameA, e.what()));
             }
         }
 
         // Roland SC-55
         if (RCP._GSD2FileName.Len > 0)
         {
-            ::memcpy(FileName, RCP._GSD2FileName.Data, RCP._GSD2FileName.Len), FileName[RCP._GSD2FileName.Len] = '\0';
+            ::memcpy(FileNameA, RCP._GSD2FileName.Data, RCP._GSD2FileName.Len), FileNameA[RCP._GSD2FileName.Len] = '\0';
 
-            ::wcscat_s(FilePath, _countof(FilePath), msc::UTF8ToWide(FileNameA).c_str());
-
-            buffer_t GSDData;
+            FilePath.replace_filename(FileNameA);
 
             try
             {
-                GSDData.ReadFile(FilePath);
+                std::vector<uint8_t> Data;
 
-                GSD2.Read(GSDData);
+                ReadFile(FilePath.c_str(), Data);
+
+                GSD2.Initialize(Data);
 
                 #ifdef _RCP_VERBOSE
                 ::printf("Using GSD control file \"%.*hs\" for port B.\n", RCP._GSD2FileName.Len, RCP._GSD2FileName.Data);
@@ -629,7 +655,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
             }
             catch (std::exception & e)
             {
-                throw std::runtime_error(std::string("Failed to load GSD control file: ") + e.what());
+                throw std::runtime_error(std::format("Failed to load GSD control file \"{}\": {}", FileNameA, e.what()));
             }
         }
     }
@@ -639,8 +665,6 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
     #endif
 
     midi_stream_t MIDIStream(0x20000);
-
-//  MIDIStream.SetDurationHandler(HandleDuration);
 
     // Write the MIDI header.
     MIDIStream.WriteMIDIHeader(1, (uint16_t) (1 + ControlTrackCount + RCP._TrackCount), RCP._TicksPerQuarter);
@@ -749,6 +773,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
             MIDIStream.EndWriteMIDITrack();
         }
 
+        // A Recomposer G36 file can reference two GSD files, one for each MIDI port. (Port A)
         if (RCP._GSD1FileName.Len > 0)
         {
             MIDIStream._TickCount = 0;
@@ -772,6 +797,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
             MIDIStream.EndWriteMIDITrack();
         }
 
+        // A Recomposer G36 file can reference two GSD files, one for each MIDI port. (Port B)
         if (RCP._GSD2FileName.Len > 0)
         {
             MIDIStream._TickCount = 0;
@@ -855,7 +881,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
         try
         {
-            RCP.ConvertTrack(rcpData.Data, rcpData.Size, Offset, &RCPTrack, MIDIStream);
+            RCP.ConvertTrack(rcpData.data(), rcpData.size(), Offset, &RCPTrack, MIDIStream);
         }
         catch (std::exception &)
         {
@@ -870,7 +896,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
         MIDIStream.EndWriteMIDITrack();
     }
 
-    midData.Copy(MIDIStream.GetData(), MIDIStream.GetOffs());
+    midData.assign(MIDIStream.GetData(), MIDIStream.GetData() + MIDIStream.GetOffs());
 
     MIDIStream.Reset();
     MIDIStream.WriteMIDIHeader(1, (uint16_t) (1 + ControlTrackCount + RCP._TrackCount), RCP._TicksPerQuarter);
@@ -881,23 +907,23 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 /// <summary>
 /// Converts an RCP control file.
 /// </summary>
-void converter_t::ConvertControl(const buffer_t & ctrlData, buffer_t & midiData, uint8_t fileType, uint8_t outMode)
+void converter_t::ConvertControl(const std::vector<uint8_t> & ctrlData, std::vector<uint8_t> & midiData, uint8_t fileType, uint8_t outMode)
 {
     cm6_t CM6File;
     gsd_t GSDFile;
 
     if (fileType == 0x10)
     {
-        CM6File.Read(ctrlData);
+        CM6File.Initialize(ctrlData);
 
     #ifdef _RCP_VERBOSE
-        ::printf("CM6 control file, %s mode.\n", CM6File.DeviceType ? "CM-64" : "MT-32");
+        ::printf("CM6 control file, %s mode.\n", (CM6File.DeviceType != 0) ? "CM-64" : "MT-32");
     #endif
     }
     else
     if (fileType == 0x11)
     {
-        GSDFile.Read(ctrlData);
+        GSDFile.Initialize(ctrlData);
 
     #ifdef _RCP_VERBOSE
         ::printf("GSD control file\n");
@@ -933,7 +959,7 @@ void converter_t::ConvertControl(const buffer_t & ctrlData, buffer_t & midiData,
             Convert(GSDFile, MIDIStream, outMode);
     }
 
-    midiData.Copy(MIDIStream.GetData(), MIDIStream.GetOffs());
+    midiData.assign(MIDIStream.GetData(), MIDIStream.GetData() + MIDIStream.GetOffs());
 }
 
 /// <summary>
@@ -941,21 +967,21 @@ void converter_t::ConvertControl(const buffer_t & ctrlData, buffer_t & midiData,
 /// </summary>
 void converter_t::Convert(const gsd_t & gsdFile, midi_stream_t & midiStream, uint8_t mode)
 {
-    static const uint8_t Part2Channel[0x10] = { 0x09, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };
-    static const uint8_t Channel2Part[0x10] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x00, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };
+    static const uint8_t Part2Channel[16] = { 0x09, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };
+    static const uint8_t Channel2Part[16] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x00, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };
 
     // The order follows how Recomposer 3.0 sends the data.
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "SC-55 Common Settings");
 
     // Recomposer 3.0 sends Master Volume (40 00 04), Key-Shift (40 00 06) and Pan (via GM SysEx) separately, but doing a bulk-dump works just fine on SC-55/88.
-    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400000, gsdFile.sysParams, 0x07, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400000, gsdFile.System, 0x07, SYXOPT_DELAY);
 
     {
         uint8_t VoiceReserve[0x10] = { };
 
         for (size_t i = 0; i < _countof(VoiceReserve); ++i)
-            VoiceReserve[i] = gsdFile.partParams[Part2Channel[i] * 0x7A + 0x79];
+            VoiceReserve[i] = gsdFile.PartParams[Part2Channel[i] * 0x7A + 0x79];
 
         if (mode & 0x10)
             midiStream.WriteMetaEvent(midi::MetaDataType::Text, "SC-55 Voice Reserve");
@@ -966,12 +992,12 @@ void converter_t::Convert(const gsd_t & gsdFile, midi_stream_t & midiStream, uin
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "SC-55 Reverb Settings");
 
-    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400130, gsdFile.reverbParams, 0x07, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400130, gsdFile.ReverbParams, 0x07, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "SC-55 Chorus Settings");
 
-    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400138, gsdFile.chorusParams, 0x08, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x400138, gsdFile.ChorusParams, 0x08, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "SC-55 Part Settings");
@@ -979,14 +1005,14 @@ void converter_t::Convert(const gsd_t & gsdFile, midi_stream_t & midiStream, uin
     {
         uint8_t Bulk[0x100] = { };
 
-        for (uint8_t i = 0; i < 0x10; ++i) // Each channel
+        for (uint8_t i = 0; i < 16; ++i) // Each channel
         {
-            uint32_t addrOfs = (uint32_t) (0x90 + (Channel2Part[i] * 0xE0));
-            uint32_t syxAddr = ((addrOfs & 0x007F) << 0) | ((addrOfs & 0x3F80) << 1);
+            uint32_t AddrOffs  = (uint32_t) (0x90 + (Channel2Part[i] * 0xE0));
+            uint32_t SysExAddr = ((AddrOffs & 0x007F) << 0) | ((AddrOffs & 0x3F80) << 1);
 
-            ConvertParameter2Bulk(&gsdFile.partParams[i * 0x7A], Bulk);
+            ConvertParameter2Bulk(&gsdFile.PartParams[i * 0x7A], Bulk);
 
-            midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x480000 | syxAddr, Bulk, 0xE0, SYXOPT_DELAY, 0x80);
+            midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x480000 | SysExAddr, Bulk, 0xE0, SYXOPT_DELAY, 0x80);
         }
 
         if (mode & 0x10)
@@ -997,28 +1023,27 @@ void converter_t::Convert(const gsd_t & gsdFile, midi_stream_t & midiStream, uin
             // Drum level, pan, reverb, chorus
             static const uint8_t DRMPAR_ADDR[4] = { 0x02, 0x06, 0x08, 0x0A };
 
-            const uint8_t * drmPtr = &gsdFile.drumSetup[i * 0x014C];
+            const uint8_t * DrumMap = &gsdFile.DrumSetup[i * 0x014C];
 
             uint8_t Parameter[0x80];
 
             for (size_t j = 0; j < 4; ++j)
             {
-                uint32_t syxAddr = (uint32_t) (i << 12) | (DRMPAR_ADDR[j] << 8);
+                uint32_t SysExAddr = (uint32_t) (i << 12) | (DRMPAR_ADDR[j] << 8);
 
                 ::memset(Parameter, 0, sizeof(Parameter));
 
-                for (size_t k = 0; k < 82; k++) // Each note
-                    Parameter[27 + k] = drmPtr[j + (k * 4)];
+                for (size_t k = 0; k < 82; k++) // Each MIDI note, 27 through 108
+                    Parameter[27 + k] = DrumMap[j + (k * 4)]; // 4 bytes: Drum Level, Pan, Reverb send/switch, Chorus send/switch
 
                 ConvertBytes2Nibbles(Parameter, sizeof(Parameter), Bulk);
 
-                midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x490000 | syxAddr, Bulk, sizeof(Bulk), SYXOPT_DELAY, 0x80);
+                midiStream.WriteRolandSysEx(SysExHeaderSC55, 0x490000 | SysExAddr, Bulk, sizeof(Bulk), SYXOPT_DELAY, 0x80);
             }
         }
     }
 
     // Recomposer 3.0 doesn't seem to send SysEx for the additional Master Tuning settings.
-    //gsdInf->masterTune;
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "Setup Finished.");
@@ -1035,47 +1060,47 @@ void converter_t::Convert(const cm6_t & cm6File, midi_stream_t & midiStream, uin
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 System");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x100000, cm6File.laSystem, 0x17, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x100000, cm6File.CM32LSystem, 0x17, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 Patch Temporary");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x030000, cm6File.laPatchTemp, 0x90, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x030000, cm6File.CM32LTempPatches, 0x90, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 Rhythm Setup");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x030110, cm6File.laRhythmTemp, 0x154, SYXOPT_DELAY, 0x100);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x030110, cm6File.CM32LTempRhythm, 0x154, SYXOPT_DELAY, 0x100);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 Timbre Temporary");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x040000, cm6File.laTimbreTemp, 0x7B0, SYXOPT_DELAY, 0x100);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x040000, cm6File.CM32LTempTimbres, 0x7B0, SYXOPT_DELAY, 0x100);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 Patch Memory");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x050000, cm6File.laPatchMem, 0x400, SYXOPT_DELAY, 0x100);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x050000, cm6File.CM32LPatchMemory, 0x400, SYXOPT_DELAY, 0x100);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "MT-32 Timbre Memory");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x080000, cm6File.laTimbreMem, 0x4000, SYXOPT_DELAY, 0x100);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x080000, cm6File.CM32LTimbreMemory, 0x4000, SYXOPT_DELAY, 0x100);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "CM-32P Patch Temporary");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x500000, cm6File.pcmPatchTemp, 0x7E, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x500000, cm6File.CM32PTempPatches, 0x7E, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "CM-32P Patch Memory");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x510000, cm6File.pcmPatchMem, 0x980, SYXOPT_DELAY, 0x100);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x510000, cm6File.CM32PPatchMemory, 0x980, SYXOPT_DELAY, 0x100);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "CM-32P System");
 
-    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x520000, cm6File.pcmSystem, 0x11, SYXOPT_DELAY);
+    midiStream.WriteRolandSysEx(SysExHeaderMT32, 0x520000, cm6File.CM32PSystem, 0x11, SYXOPT_DELAY);
 
     if (mode & 0x10)
         midiStream.WriteMetaEvent(midi::MetaDataType::Text, "Setup Finished.");
@@ -1153,11 +1178,11 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
 /// <summary>
 /// Gets the file type of the data.
 /// </summary>
-uint8_t converter_t::GetFileType(const buffer_t & rcpData) noexcept
+uint8_t converter_t::GetFileType(const std::vector<uint8_t> & rcpData) noexcept
 {
-    const char * Magic = (const char *) rcpData.Data;
+    const char * Magic = (const char *) rcpData.data();
 
-    if (rcpData.Size < 0x20)
+    if (rcpData.size() < 0x20)
         return 0xFE; // Incomplete
 
     if (::strcmp(Magic, "RCM-PC98V2.0(C)COME ON MUSIC\r\n") == 0)
@@ -1181,7 +1206,7 @@ uint8_t converter_t::GetFileType(const buffer_t & rcpData) noexcept
 /// <summary>
 /// Parses the RCP track data.
 /// </summary>
-void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track_t * track) const
+void rcp_t::ParseTrack(const uint8_t * data, size_t size, size_t offset, track_t * track) const
 {
     if (offset >= size)
         throw std::runtime_error("Insufficient data to read track");
@@ -1441,7 +1466,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
 /// <summary>
 /// Converts an RCP track to a MIDI track.
 /// </summary>
-void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, track_t * track, midi_stream_t & midiStream) const
+void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, track_t * track, midi_stream_t & midiStream) const
 {
     size_t Offset = offset;
 
@@ -1514,7 +1539,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
 
     // Write the track setup.
     {
-        uint32_t OldDuration = midiStream.GetDuration();
+        const uint32_t OldDuration = midiStream.GetDuration();
 
         midiStream.SetDuration(0); // Make sure all events have timestamp 0.
 
@@ -1572,7 +1597,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
     }
 
     {
-        buffer_t Buffer;
+        std::vector<uint8_t> Buffer;
 
         uint8_t Temp[256];
 
@@ -1705,28 +1730,28 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                     {
                         uint16_t Size = GetCommandListSize(data, size, Offset, MCMD_INI_EXCLUDE | MCMD_RET_DATASIZE);
 
-                        if (Buffer.Size < (uint32_t) Size)
-                            Buffer.Grow((uint32_t) ((Size + 0x0F) & ~0x0F)); // Round up to 0x10.
+                        if (Buffer.size() < Size)
+                            Buffer.resize((size_t) ((Size + 0x0F) & ~0x0F)); // Round up to 0x10.
 
-                        Size = GetCommandList(data, size, Offset, Buffer.Data, Buffer.Size, MCMD_INI_EXCLUDE);
+                        Size = GetCommandList(data, size, Offset, Buffer.data(), Buffer.size(), MCMD_INI_EXCLUDE);
 
                         if (DstChannel == 0xFF)
                             break;
 
-                        Size = ConvertRCPSysExToMIDISysEx(Buffer.Data, Size, Buffer.Data, CmdP1, CmdP2, SrcChannel);
+                        Size = ConvertRCPSysExToMIDISysEx(Buffer.data(), Size, Buffer.data(), CmdP1, CmdP2, SrcChannel);
 
                         #ifdef _RCP_VERBOSE
                         {
                             ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Send SysEx,", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < Size; ++i)
-                                ::printf(" %02X", Buffer.Data[i]);
+                                ::printf(" %02X", Buffer[i]);
 
                             ::putchar('\n');
                         }
                         #endif
 
-                        midiStream.WriteEvent(midi::SysEx, Buffer.Data, Size);
+                        midiStream.WriteEvent(midi::SysEx, Buffer.data(), Size);
 
                         break;
                     }
@@ -2183,17 +2208,17 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                     {
                         uint16_t Size = GetCommandListSize(data, size, Offset, MCMD_INI_INCLUDE | MCMD_RET_DATASIZE);
 
-                        if (Buffer.Size < (uint32_t) Size)
-                            Buffer.Grow((uint32_t) ((Size + 0x0F) & ~0x0F)); // Round up to 0x10.
+                        if (Buffer.size() < Size)
+                            Buffer.resize((size_t) ((Size + 0x0F) & ~0x0F)); // Round up to 0x10.
 
-                        Size = GetCommandList(data, size, Offset, Buffer.Data, Buffer.Size, MCMD_INI_INCLUDE);
-                        Size = GetTrimmedLength((char *) Buffer.Data, Size, ' ', false);
+                        Size = GetCommandList(data, size, Offset, Buffer.data(), Buffer.size(), MCMD_INI_INCLUDE);
+                        Size = GetTrimmedLength((char *) Buffer.data(), Size, ' ', false);
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Meta Data Text \"%s\"\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), msc::TextToUTF8((const char *) Buffer.Data, Size).c_str());
+                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Meta Data Text \"%s\"\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), msc::TextToUTF8((const char *) Buffer.data(), Size).c_str());
                     #endif
 
-                        midiStream.WriteMetaEvent(midi::Text, Buffer.Data, Size);
+                        midiStream.WriteMetaEvent(midi::Text, Buffer.data(), Size);
 
                         CmdP0 = 0;
                         break;
@@ -2502,7 +2527,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
 /// <summary>
 /// 
 /// </summary>
-uint16_t rcp_t::GetCommandListSize(const uint8_t * data, uint32_t size, size_t offset, uint8_t flags) const noexcept
+uint16_t rcp_t::GetCommandListSize(const uint8_t * data, size_t size, size_t offset, uint8_t flags) const noexcept
 {
     uint16_t Size = (uint16_t) ((flags & MCMD_INI_INCLUDE) ? 1 : 0);
 
@@ -2529,7 +2554,7 @@ uint16_t rcp_t::GetCommandListSize(const uint8_t * data, uint32_t size, size_t o
 /// <summary>
 /// 
 /// </summary>
-uint16_t rcp_t:: GetCommandList(const uint8_t * srcData, uint32_t srcSize, size_t & srcOffset, uint8_t * dstData, uint32_t dstSize, uint8_t flags) const noexcept
+uint16_t rcp_t:: GetCommandList(const uint8_t * srcData, size_t srcSize, size_t & srcOffset, uint8_t * dstData, size_t dstSize, uint8_t flags) const noexcept
 {
     size_t SrcOffset = srcOffset;
     size_t DstOffset = 0;

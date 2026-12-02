@@ -19,112 +19,6 @@ uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool 
 /// <summary>
 /// 
 /// </summary>
-struct buffer_t
-{
-    uint8_t * Data = nullptr;
-    uint32_t Size = 0;
-
-    buffer_t() = default;
-
-    buffer_t(uint32_t size)
-    {
-        Data = (uint8_t *) ::malloc(size);
-        Size = size;
-    }
-
-    buffer_t & operator =(const buffer_t & other)
-    {
-        Copy(other.Data, other.Size);
-
-        return *this;
-    }
-
-    virtual ~buffer_t()
-    {
-        Reset();
-    }
-
-    void Copy(const void * data, size_t size)
-    {
-        if ((data == nullptr) || (size == 0))
-            return;
-
-        if (Data != nullptr)
-            ::free(Data);
-
-        Data = (uint8_t *) ::malloc(size);
-        Size = (uint32_t) size;
-
-        if (Data != nullptr)
-            ::memcpy(Data, data, Size);
-    }
-
-    void Grow(uint32_t size)
-    {
-        void * NewData = ::realloc(Data, size);
-
-        if (NewData != nullptr)
-        {
-            Data = (uint8_t *) NewData;
-            Size = size;
-        }
-    }
-
-    void ReadFile(const wchar_t * filePath)
-    {
-        FILE * fp = nullptr;
-
-        if (::_wfopen_s(&fp, filePath, L"rb") != 0)
-            throw std::runtime_error(std::format("Failed to open \"{}\" for reading: error {}", msc::WideToUTF8(filePath).c_str(), errno));
-
-        if (fp != nullptr)
-        {
-            ::fseek(fp, 0, SEEK_END);
-
-            Size = (uint32_t) std::min(::ftell(fp), (long) 0x100000);
-
-            ::fseek(fp, 0, SEEK_SET);
-
-            Data = (uint8_t *) ::malloc(Size);
-
-            if (Data != nullptr)
-                ::fread(Data, 1, Size, fp);
-
-            ::fclose(fp);
-        }
-    }
-
-    void WriteFile(const wchar_t * filePath) const
-    {
-        FILE * fp = nullptr;
-
-        if (::_wfopen_s(&fp, filePath, L"wb") != 0)
-            throw std::runtime_error(std::format("Failed to open \"{}\" for writing: error {}", msc::WideToUTF8(filePath).c_str(), errno));
-
-        if (fp != nullptr)
-        {
-            ::fwrite(Data, 1, Size, fp);
-
-            ::fclose(fp);
-        }
-    }
-
- private:
-    void Reset()
-    {
-        if (Data == nullptr)
-            return;
-
-        ::free(Data);
-
-        Data = nullptr;
-        Size = 0;
-    }
-};
-
-/// <summary>
-/// 
-/// </summary>
 inline uint16_t ReadLE16(const uint8_t * data)
 {
     return (uint16_t) ((data[1] << 8) | (data[0] << 0));
@@ -181,21 +75,9 @@ public:
 class midi_stream_t
 {
 public:
-    midi_stream_t(uint32_t size) : _Size(size)
+    midi_stream_t(uint32_t size)
     {
-        _Data = (uint8_t *) ::malloc(_Size);
-    }
-
-    virtual ~midi_stream_t()
-    {
-        if (_Data == nullptr)
-            return;
-
-        ::free(_Data);
-
-        _Data = nullptr;
-        _Size = 0;
-        _Offs = 0;
+        _Data.resize(size);
     }
 
     void Reset()
@@ -336,7 +218,7 @@ public:
         _Offs += Size;
 
         {
-            uint8_t * q = _Data + _Offs - 1;
+            uint8_t * q = _Data.data() + _Offs - 1;
 
             uint8_t * p = q;
             {
@@ -363,57 +245,35 @@ public:
         _Data[_Offs++] = value;
     }
 
-    const uint8_t * GetData() const noexcept { return _Data; }
+    const uint8_t * GetData() const noexcept { return _Data.data(); }
 
     uint32_t GetOffs() const noexcept { return _Offs; }
 
     void Ensure(uint32_t bytesNeeded)
     {
-        const uint32_t NewOffs = _Offs + bytesNeeded;
-
-        if (NewOffs <= _Size)
-            return;
-
         constexpr uint32_t ChunkSize = 0x8000;
 
-        size_t NewSize = _Size;
-
-        while (NewOffs > NewSize)
-            NewSize += ChunkSize;
-
-        void * NewData = ::realloc(_Data, NewSize);
-
-        if (NewData != nullptr)
-        {
-            _Data = (uint8_t *) NewData;
-            _Size = (uint32_t) NewSize;
-        }
+        if (_Offs + bytesNeeded > _Data.size())
+            _Data.resize(_Offs + bytesNeeded + ChunkSize);
     }
 
 private:
-    uint8_t HandleDuration(midi_stream_t * stream, uint32_t & duration)
+    void WriteTimestamp()
     {
-        stream->_TickCount += duration;
+        _TickCount += _Duration;
 
-        RunningNotes.Update(*stream, duration);
+        RunningNotes.Update(*this, _Duration);
 
-        if (duration != 0)
+        if (_Duration != 0)
         {
             for (uint16_t i = 0; i < RunningNotes._Count; ++i)
             {
-                assert(RunningNotes._Notes[i].Duration > duration);
-
-                RunningNotes._Notes[i].Duration -= duration;
+                if (RunningNotes._Notes[i].Duration >= _Duration)
+                    RunningNotes._Notes[i].Duration -= _Duration;
+                else
+                    RunningNotes._Notes[i].Duration = 0;
             }
         }
-
-        return 0;
-    }
-
-    void WriteTimestamp()
-    {
-        if (HandleDuration(this, _Duration))
-            return;
 
         WriteVariableLengthQuantity(_Duration);
 
@@ -481,10 +341,10 @@ private:
 
     void WriteBE32(uint32_t value)
     {
-        Add((value >> 24) & 0xFF);
-        Add((value >> 16) & 0xFF);
-        Add((value >>  8) & 0xFF);
-        Add( value        & 0xFF);
+        Add((value >> 24) & 0xFFu);
+        Add((value >> 16) & 0xFFu);
+        Add((value >>  8) & 0xFFu);
+        Add( value        & 0xFFu);
     }
 
     void WriteBE16(uint16_t value)
@@ -495,7 +355,7 @@ private:
 
     void Add(const uint8_t * data, uint32_t size) noexcept
     {
-        ::memcpy(_Data + _Offs, data, size);
+        ::memcpy(_Data.data() + _Offs, data, size);
         _Offs += size;
     }
 
@@ -505,8 +365,8 @@ public:
     running_notes_t RunningNotes;
 
 private:
-    uint8_t * _Data         = nullptr;
-    uint32_t _Size          = 0;
+    std::vector<uint8_t> _Data;
+
     uint32_t _Offs          = 0;
 
     uint32_t _TPQN          = 0;    // Ticks per quarter note
@@ -590,13 +450,13 @@ public:
 class track_t
 {
 public:
-    size_t Offset;
-    uint32_t Size;
-    uint32_t Duration;      // In ticks
+    size_t Offset           = 0;
+    uint32_t Size           = 0;
+    uint32_t Duration       = 0; // In ticks
 
-    size_t LoopStartOffs;   // Offset of the start of the loop
-    uint32_t LoopStartTick; // Tick of the start of the loop
-    uint16_t LoopCount;     // Number of loops
+    size_t LoopStartOffs    = 0; // Offset of the start of the loop
+    uint32_t LoopStartTick  = 0; // Tick of the start of the loop
+    uint16_t LoopCount      = 0; // Number of loops
 };
 
 /// <summary>
@@ -613,12 +473,12 @@ public:
     rcp_t & operator=(const rcp_t &) = delete;
     rcp_t & operator=(rcp_t &&) = delete;
 
-    void ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track_t * track) const;
-    void ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, track_t * track, midi_stream_t & midiStream) const;
+    void ParseTrack(const uint8_t * data, size_t size, size_t offset, track_t * track) const;
+    void ConvertTrack(const uint8_t * data, size_t size, size_t & offset, track_t * track, midi_stream_t & midiStream) const;
 
 private:
-    uint16_t GetCommandListSize(const uint8_t * data, uint32_t size, size_t offset, uint8_t flags) const noexcept;
-    uint16_t GetCommandList(const uint8_t * srcData, uint32_t srcSize, size_t & srcOffset, uint8_t * dstData, uint32_t dstSize, uint8_t flags) const noexcept;
+    uint16_t GetCommandListSize(const uint8_t * data, size_t size, size_t offset, uint8_t flags) const noexcept;
+    uint16_t GetCommandList(const uint8_t * srcData, size_t srcSize, size_t & srcOffset, uint8_t * dstData, size_t dstSize, uint8_t flags) const noexcept;
 
 public:
     uint8_t _Version            = 0;
@@ -644,58 +504,58 @@ private:
 };
 
 /// <summary>
-/// 
+/// Control file that stores the initial configuration and sound data for a Roland CM-64 sound module (and its MT-32-compatible synthesis section)
 /// </summary>
 class cm6_t
 {
 public:
     cm6_t() = default;
 
-    void Read(const buffer_t & cm6Data);
+    void Initialize(const std::vector<uint8_t> & cm6Data);
 
 public:
     uint8_t DeviceType = 0; // 0 - MT-32, 3 - CM-64
     string_t Comment;
 
-    // MT-32 (LA) data
-    const uint8_t * laSystem        = nullptr;
-    const uint8_t * laChnVol        = nullptr;
-    const uint8_t * laPatchTemp     = nullptr;
-    const uint8_t * laRhythmTemp    = nullptr;
-    const uint8_t * laTimbreTemp    = nullptr;
-    const uint8_t * laPatchMem      = nullptr;
-    const uint8_t * laTimbreMem     = nullptr;
+    // CM-32L (LA) data
+    const uint8_t * CM32LSystem         = nullptr;
+    const uint8_t * CM32LChannelVolumes = nullptr;  
+    const uint8_t * CM32LTempPatches    = nullptr;
+    const uint8_t * CM32LTempRhythm     = nullptr;
+    const uint8_t * CM32LTempTimbres    = nullptr;
+    const uint8_t * CM32LPatchMemory    = nullptr;
+    const uint8_t * CM32LTimbreMemory   = nullptr;
 
     // CM-32P (PCM) data
-    const uint8_t * pcmPatchTemp    = nullptr;
-    const uint8_t * pcmPatchMem     = nullptr;
-    const uint8_t * pcmSystem       = nullptr;
-    const uint8_t * pcmChnVol       = nullptr;
+    const uint8_t * CM32PTempPatches    = nullptr;
+    const uint8_t * CM32PPatchMemory    = nullptr;
+    const uint8_t * CM32PSystem         = nullptr;
+    const uint8_t * CM32PChannelVolumes = nullptr;
 
 private:
-    buffer_t _Data;
+    std::vector<uint8_t> _Data;
 };
 
 /// <summary>
-/// 
+/// Editor-state/control file for the Roland SC-55 and compatible GS devices.
 /// </summary>
 class gsd_t
 {
 public:
     gsd_t() = default;
 
-    void Read(const buffer_t & gsdData);
+    void Initialize(const std::vector<uint8_t> & gsdData);
 
 public:
-    const uint8_t * sysParams       = nullptr;
-    const uint8_t * reverbParams    = nullptr;
-    const uint8_t * chorusParams    = nullptr;
-    const uint8_t * partParams      = nullptr;
-    const uint8_t * drumSetup       = nullptr;
-    const uint8_t * masterTune      = nullptr;
+    const uint8_t * System          = nullptr;
+    const uint8_t * ReverbParams    = nullptr;
+    const uint8_t * ChorusParams    = nullptr;
+    const uint8_t * PartParams      = nullptr;
+    const uint8_t * DrumSetup       = nullptr;
+    const uint8_t * MasterTune      = nullptr;
 
 private:
-    buffer_t _Data;
+    std::vector<uint8_t> _Data;
 };
 
 /// <summary>
@@ -706,19 +566,18 @@ class converter_t
 public:
     void SetFilePath(const std::wstring & filePath) noexcept { _FilePath = filePath; }
 
-    void ToSMF(const buffer_t & srcData, buffer_t & dstData, const std::wstring & dstType = L"mid");
+    void ToSMF(const std::vector<uint8_t> & srcData, std::vector<uint8_t> & dstData, const std::wstring & dstType = L"mid");
 
-    void ConvertSequence(const buffer_t & rcpData, buffer_t & midData);
-    void ConvertControl(const buffer_t & rcpData, buffer_t & midData, uint8_t fileType, uint8_t outMode);
+    void ConvertSequence(const std::vector<uint8_t> & rcpData, std::vector<uint8_t> & midData);
+    void ConvertControl(const std::vector<uint8_t> & rcpData, std::vector<uint8_t> & midData, uint8_t fileType, uint8_t outMode);
 
     void Convert(const cm6_t & cm6File, midi_stream_t & midiStream, uint8_t mode);
     void Convert(const gsd_t & gsdFile, midi_stream_t & midiStream, uint8_t mode);
 
-    static uint8_t GetFileType(const buffer_t & rcpData) noexcept;
+    static uint8_t GetFileType(const std::vector<uint8_t> & rcpData) noexcept;
 
 private:
     static uint16_t BalanceTrackTimes(std::vector<track_t> & rcpTracks, uint32_t minLoopTicks, uint8_t verbose);
-    static uint8_t HandleDuration(midi_stream_t * stream, uint32_t & duration);
 
     /// <summary>
     /// Gets the address of the file name in the specified file path.
