@@ -14,11 +14,11 @@
 namespace rcp
 {
 
-constexpr uint8_t SYXOPT_DELAY = 0x01;  // Insert a delay after a SysEx in the MIDI stream.
-
 uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool leaveLast);
-uint32_t BPM2Ticks(uint16_t bpm, uint8_t scale);
 
+/// <summary>
+/// 
+/// </summary>
 struct buffer_t
 {
     uint8_t * Data = nullptr;
@@ -138,14 +138,52 @@ inline uint32_t ReadLE32(const uint8_t * data)
     return (uint32_t) ((data[3] << 24) | (data[2] << 16) | (data[1] << 8) | (data[0] << 0));
 }
 
+/// <summary>
+/// 
+/// </summary>
+struct running_note_t
+{
+    uint8_t Channel     = 0;
+    uint8_t Code        = 0;
+    uint8_t Velocity    = 0;
+    uint32_t Duration   = 0;
+};
+
+class midi_stream_t;
+
+/// <summary>
+/// 
+/// </summary>
+class running_notes_t
+{
+public:
+    running_notes_t() = default;
+
+    void Reset()
+    {
+        _Count = 0;
+    }
+
+    void Add(uint8_t channel, uint8_t note, uint8_t velOff, uint32_t length);
+    size_t Update(midi_stream_t & midiStream, uint32_t & timestamp);
+    uint32_t Flush(midi_stream_t & midiStream, bool shorten);
+
+public:
+    static constexpr size_t MaxItems = 32;
+
+    std::array<running_note_t, MaxItems> _Notes;
+    size_t _Count = 0;
+};
+
+/// <summary>
+/// 
+/// </summary>
 class midi_stream_t
 {
 public:
     midi_stream_t(uint32_t size) : _Size(size)
     {
         _Data = (uint8_t *) ::malloc(_Size);
-
-        SetDurationHandler(nullptr);
     }
 
     virtual ~midi_stream_t()
@@ -163,13 +201,6 @@ public:
     void Reset()
     {
         _Offs = 0;
-    }
-
-    typedef uint8_t (* duration_handler_t)(midi_stream_t * fileInfo, uint32_t & duration);
-
-    void SetDurationHandler(duration_handler_t durationHandler)
-    {
-        _HandleDuration = durationHandler;
     }
 
     uint32_t GetTicksPerQuarter() const noexcept
@@ -360,9 +391,28 @@ public:
     }
 
 private:
+    uint8_t HandleDuration(midi_stream_t * stream, uint32_t & duration)
+    {
+        stream->_TickCount += duration;
+
+        RunningNotes.Update(*stream, duration);
+
+        if (duration != 0)
+        {
+            for (uint16_t i = 0; i < RunningNotes._Count; ++i)
+            {
+                assert(RunningNotes._Notes[i].Duration > duration);
+
+                RunningNotes._Notes[i].Duration -= duration;
+            }
+        }
+
+        return 0;
+    }
+
     void WriteTimestamp()
     {
-        if ((_HandleDuration != nullptr) && _HandleDuration(this, _Duration))
+        if (HandleDuration(this, _Duration))
             return;
 
         WriteVariableLengthQuantity(_Duration);
@@ -452,6 +502,8 @@ private:
 public:
     uint32_t _TickCount = 0;
 
+    running_notes_t RunningNotes;
+
 private:
     uint8_t * _Data         = nullptr;
     uint32_t _Size          = 0;
@@ -464,39 +516,11 @@ private:
     uint8_t  _Channel       = 0;
     uint32_t _Duration      = 0;    // Duration of the current note
     uint32_t _TrackStart    = 0;    // Offset in the track data in the MIDI data
-
-    static duration_handler_t _HandleDuration;
 };
 
-struct running_note_t
-{
-    uint8_t Channel     = 0;
-    uint8_t Code        = 0;
-    uint8_t Velocity    = 0;
-    uint32_t Duration   = 0;
-};
-
-class running_notes_t
-{
-public:
-    running_notes_t() = default;
-
-    void Reset()
-    {
-        _Count = 0;
-    }
-
-    void Add(uint8_t channel, uint8_t note, uint8_t velOff, uint32_t length);
-    size_t Update(midi_stream_t & midiStream, uint32_t & timestamp);
-    uint32_t Flush(midi_stream_t & midiStream, bool shorten);
-
-public:
-    static constexpr size_t MaxItems = 32;
-
-    std::array<running_note_t, MaxItems> _Notes;
-    size_t _Count = 0;
-};
-
+/// <summary>
+/// 
+/// </summary>
 class options_t
 {
 public:
@@ -510,6 +534,9 @@ public:
     bool IncludeControlData = true;
 };
 
+/// <summary>
+/// 
+/// </summary>
 class string_t
 {
 public:
@@ -546,6 +573,9 @@ public:
     uint16_t Len = 0; // Length after trimming
 };
 
+/// <summary>
+/// 
+/// </summary>
 class sysex_t
 {
 public:
@@ -554,6 +584,9 @@ public:
     uint32_t Size = 0;
 };
 
+/// <summary>
+/// 
+/// </summary>
 class track_t
 {
 public:
@@ -566,6 +599,9 @@ public:
     uint16_t LoopCount;     // Number of loops
 };
 
+/// <summary>
+/// 
+/// </summary>
 class rcp_t
 {
 public:
@@ -607,6 +643,9 @@ private:
     const options_t & _Options;
 };
 
+/// <summary>
+/// 
+/// </summary>
 class cm6_t
 {
 public:
@@ -637,6 +676,9 @@ private:
     buffer_t _Data;
 };
 
+/// <summary>
+/// 
+/// </summary>
 class gsd_t
 {
 public:
@@ -656,6 +698,9 @@ private:
     buffer_t _Data;
 };
 
+/// <summary>
+/// 
+/// </summary>
 class converter_t
 {
 public:
@@ -697,9 +742,5 @@ public:
 
     std::wstring _FilePath;
 };
-
-const uint8_t SysExHeaderMT32[] = { 0x41, 0x10, 0x16, 0x12 };
-const uint8_t SysExHeaderSC55[] = { 0x41, 0x10, 0x42, 0x12 };
-const uint8_t MT32PatchChange[] = { 0xFF, 0xFF, 0x18, 0x32, 0x0C, 0x00, 0x01 };
 
 }

@@ -13,13 +13,15 @@
 
 namespace rcp
 {
-running_notes_t RunningNotes;
-
-uint8_t (* midi_stream_t::_HandleDuration)(midi_stream_t * stream, uint32_t & duration);
-
 constexpr uint8_t MCMD_INI_EXCLUDE  = 0x00; // Exclude initial command
 constexpr uint8_t MCMD_INI_INCLUDE  = 0x01; // Include initial command
 constexpr uint8_t MCMD_RET_DATASIZE = 0x02; // Return number of data bytes
+
+constexpr uint8_t SYXOPT_DELAY = 0x01;  // Insert a delay after a SysEx in the MIDI stream.
+
+static const uint8_t SysExHeaderMT32[] = { 0x41, 0x10, 0x16, 0x12 };
+static const uint8_t SysExHeaderSC55[] = { 0x41, 0x10, 0x42, 0x12 };
+static const uint8_t MT32PatchChange[] = { 0xFF, 0xFF, 0x18, 0x32, 0x0C, 0x00, 0x01 };
 
 static void RCP2MIDITimeSignature(uint8_t numerator, uint8_t denominator, uint8_t buffer[4]);
 static void RCP2MIDIKeySignature(uint8_t keySignature, uint8_t data[2]);
@@ -29,9 +31,9 @@ static uint16_t ConvertRCPSysExToMIDISysEx(const uint8_t * srcData, uint16_t src
 struct loop_t
 {
     size_t ParentOffset;
-    size_t StartOffset;
-    uint32_t StartTick;
-    uint16_t Count;
+    size_t StartOffset; // Offset of the loop data
+    uint32_t StartTick; // Tick count when the loop starts.
+    uint32_t Count;
 };
 
 /// <summary>
@@ -638,7 +640,7 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
     midi_stream_t MIDIStream(0x20000);
 
-    MIDIStream.SetDurationHandler(HandleDuration);
+//  MIDIStream.SetDurationHandler(HandleDuration);
 
     // Write the MIDI header.
     MIDIStream.WriteMIDIHeader(1, (uint16_t) (1 + ControlTrackCount + RCP._TrackCount), RCP._TicksPerQuarter);
@@ -726,14 +728,14 @@ void converter_t::ConvertSequence(const buffer_t & rcpData, buffer_t & midData)
 
             // Add a delay of ~400 ms.
             {
-                auto MulDivRound = [](uint32_t val, uint32_t mul, uint32_t div) -> uint32_t
+                const auto MulDivRound = [](uint32_t val, uint32_t mul, uint32_t div) -> uint32_t
                 {
                     return (uint32_t) (((uint64_t) val * mul + div / 2) / div);
                 };
 
-                uint32_t Delay = MulDivRound(400, MIDIStream.GetTicksPerQuarter() * 1000, MIDIStream.GetTempo()); // (N ms / 1,000 ms) / (tempoInTicks / 1,000,000)
+                const uint32_t Delay = MulDivRound(400, MIDIStream.GetTicksPerQuarter() * 1000, MIDIStream.GetTempo()); // (N ms / 1,000 ms) / (tempoInTicks / 1,000,000)
 
-                uint32_t Timestamp = MIDIStream.GetDuration() + Delay;
+                const uint32_t Timestamp = MIDIStream.GetDuration() + Delay;
 
                 MIDIStream.SetDuration(Timestamp);
             }
@@ -1177,28 +1179,6 @@ uint8_t converter_t::GetFileType(const buffer_t & rcpData) noexcept
 }
 
 /// <summary>
-/// Optional callback for injecting raw data before writing a MIDI timestamp. Returning non-zero makes it skip writing the timestamp.
-/// </summary>
-uint8_t converter_t::HandleDuration(midi_stream_t * stream, uint32_t & duration)
-{
-    stream->_TickCount += duration;
-
-    RunningNotes.Update(*stream, duration);
-
-    if (duration != 0)
-    {
-        for (uint16_t i = 0; i < RunningNotes._Count; ++i)
-        {
-            assert(RunningNotes._Notes[i].Duration > duration);
-
-            RunningNotes._Notes[i].Duration -= duration;
-        }
-    }
-
-    return 0;
-}
-
-/// <summary>
 /// Parses the RCP track data.
 /// </summary>
 void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track_t * track) const
@@ -1243,8 +1223,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
     std::vector<size_t> MeasureOffsets;
 
     MeasureOffsets.reserve(256);
-
-    MeasureOffsets.push_back(offset);
+    MeasureOffsets.push_back(offset); // Measure 0 is always the start of the track.
 
     bool StopTrackProcessing = false;
 
@@ -1252,7 +1231,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
 
     std::array<loop_t, 8> Loops = { };
 
-    uint8_t LoopIndex = 0;
+    size_t LoopIndex = 0;
 
     while ((offset < TrackTail) && !StopTrackProcessing)
     {
@@ -1288,7 +1267,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
         {
             case 0xF8: // Loop End
             {
-                if (LoopIndex > 0)
+                if (LoopIndex != 0)
                 {
                     Loops[--LoopIndex].Count++;
 
@@ -1304,7 +1283,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
                         if (Loops[LoopIndex].Count < CmdP0)
                         {
                             ParentOffset = Loops[LoopIndex].ParentOffset;
-                            offset     = Loops[LoopIndex].StartOffset;
+                            offset       = Loops[LoopIndex].StartOffset;
 
                             ++LoopIndex;
                         }
@@ -1387,7 +1366,7 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
                 break;
             }
 
-            case 0xFD: // Measure end
+            case 0xFD: // End of Measure
             {
                 if (ParentOffset == 0)
                 {
@@ -1397,17 +1376,19 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
                         ::printf("Warning: too many measures in track.\n");
                     #endif
 
-                        StopTrackProcessing = 1;
+                        StopTrackProcessing = true;
                         break;
                     }
 
+                    // Remember the start of the next measure.
                     MeasureOffsets.push_back(offset);
                 }
                 else
                 {
+                    // Return from the repeated measure to the command following the 0xFC origin.
                     offset = ParentOffset;
 
-                    ParentOffset = 0x00;
+                    ParentOffset = 0;
                 }
 
                 if (_Options.WolfteamLoopMode && (MeasureOffsets.size() == 2))
@@ -1416,8 +1397,8 @@ void rcp_t::ParseTrack(const uint8_t * data, uint32_t size, size_t offset, track
 
                     Loops[LoopIndex].ParentOffset = ParentOffset;
                     Loops[LoopIndex].StartOffset  = offset;
-                    Loops[LoopIndex].StartTick  = track->Duration;
-                    Loops[LoopIndex].Count    = 0;
+                    Loops[LoopIndex].StartTick    = track->Duration;
+                    Loops[LoopIndex].Count        = 0;
 
                     ++LoopIndex;
                 }
@@ -1567,7 +1548,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
 
         midiStream.SetDuration(OldDuration);
 
-        RunningNotes.Reset();
+        midiStream.RunningNotes.Reset();
     }
 
     midiStream.SetChannel(SrcChannel);
@@ -1591,31 +1572,22 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
     }
 
     {
+        buffer_t Buffer;
+
         uint8_t Temp[256];
 
         uint8_t GSParameters[6] = { }; // 0 device ID, 1 model ID, 2 address high, 3 address low
         uint8_t XGParameters[6] = { }; // 0 device ID, 1 model ID, 2 address high, 3 address low
 
-        size_t ParentOffset = 0;
-        uint16_t RepeatMeasureIndex = 0xFFFF;
-
         std::vector<size_t> MeasureOffsets;
-        uint16_t BarCount = 0;
 
         MeasureOffsets.reserve(256);
-
         MeasureOffsets.push_back(Offset);
 
-        buffer_t Buffer;
         bool StopTrackProcessing = false;
 
-        struct loop_t
-        {
-            size_t ParentOffset;
-            size_t StartOffset; // Offset of the loop data
-            uint32_t StartTick; // Tick count when the loop starts.
-            uint32_t Count;
-        };
+        size_t ParentOffset = 0;
+        uint16_t RepeatMeasureIndex = 0xFFFF;
 
         std::array<loop_t, 8> Loops = { };
 
@@ -1656,27 +1628,23 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
             if (CmdType < 0x80)
             {
                 // It's a note.
-                uint8_t Code = (uint8_t) ((CmdType + Transposition) & 0x7F);
+                const uint8_t Code = (uint8_t) ((CmdType + Transposition) & 0x7F);
 
+                uint32_t Duration = midiStream.GetDuration();
+
+                midiStream.RunningNotes.Update(midiStream, Duration);
+
+                midiStream.SetDuration(Duration);
+
+                for (size_t i = 0; i < midiStream.RunningNotes._Count; ++i)
                 {
+                    if (midiStream.RunningNotes._Notes[i].Code == Code)
                     {
-                        uint32_t Duration = midiStream.GetDuration();
+                        // The note is already playing. Increase its duration.
+                        midiStream.RunningNotes._Notes[i].Duration = midiStream.GetDuration() + CmdDuration;
 
-                        RunningNotes.Update(midiStream, Duration);
-
-                        midiStream.SetDuration(Duration);
-                    }
-
-                    for (uint16_t i = 0; i < RunningNotes._Count; ++i)
-                    {
-                        if (RunningNotes._Notes[i].Code == Code)
-                        {
-                            // The note is already playing. Increase its duration.
-                            RunningNotes._Notes[i].Duration = midiStream.GetDuration() + CmdDuration;
-
-                            CmdDuration = 0; // Prevents the note from being added to the MIDI stream yet.
-                            break;
-                        }
+                        CmdDuration = 0; // Prevents the note from being added to the MIDI stream again.
+                        break;
                     }
                 }
 
@@ -1684,12 +1652,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                 if ((CmdDuration > 0) && (DstChannel != 0xFF))
                 {
                 #ifdef _RCP_VERBOSE
-                    ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Note On %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), Code, CmdP2);
+                    ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Note On %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, Duration, Code, CmdP2);
                 #endif
 
                     midiStream.WriteEvent(midi::NoteOn, Code, CmdP2);
 
-                    RunningNotes.Add(midiStream.GetChannel(), Code, 0x80, CmdDuration);
+                    midiStream.RunningNotes.Add(midiStream.GetChannel(), Code, 0x80, CmdDuration);
                 }
             }
             else
@@ -2243,9 +2211,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                     {
                         if (LoopIndex != 0)
                         {
-                            LoopIndex--;
-
-                            Loops[LoopIndex].Count++;
+                            Loops[--LoopIndex].Count++;
 
                             bool TakeLoop = false;
 
@@ -2283,7 +2249,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                                 ParentOffset = Loops[LoopIndex].ParentOffset;
                                 Offset       = Loops[LoopIndex].StartOffset;
 
-                                LoopIndex++;
+                                ++LoopIndex;
                             }
                         }
                         else
@@ -2320,11 +2286,11 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                                 midiStream.WriteEvent(midi::ControlChange, 0x6F, 0);
                             }
 
-                            Loops[LoopIndex].ParentOffset = ParentOffset; // required by YS-2･018.RCP
-                            Loops[LoopIndex].StartOffset = Offset;
-                            Loops[LoopIndex].Count = 0;
+                            Loops[LoopIndex].ParentOffset = ParentOffset; // Required by YS-2･018.RCP
+                            Loops[LoopIndex].StartOffset  = Offset;
+                            Loops[LoopIndex].Count        = 0;
 
-                            LoopIndex++;
+                            ++LoopIndex;
                         }
                     #ifdef _RCP_VERBOSE
                         else
@@ -2382,7 +2348,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                                 if (MeasureIndex >= MeasureOffsets.size())
                                 {
                                 #ifdef _RCP_VERBOSE
-                                    ::printf("Warning: Track %2u, 0x%04X: Trying to repeat invalid bar %u. Max %u bars.\n", TrackId, (int) CmdOffset, MeasureIndex, BarCount + 1);
+                                    ::printf("Warning: Track %2u, 0x%04X: Trying to repeat invalid bar %u. Max %u bars.\n", TrackId, (int) CmdOffset, MeasureIndex, (int) MeasureOffsets.size());
                                 #endif
                                     break;
                                 }
@@ -2390,7 +2356,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                                 if (TrackHead + RepeatOffset == CmdOffset)
                                     break; // prevent recursion (just for safety)
 
-                                if (!ParentOffset) // necessary for following FC command chain
+                                if (ParentOffset == 0) // Necessary for following FC command chain.
                                     ParentOffset = Offset;
 
                                 RepeatMeasureIndex = MeasureIndex;
@@ -2409,7 +2375,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                         #endif
                             Offset = ParentOffset;
 
-                            ParentOffset = 0x00;
+                            ParentOffset = 0;
                             RepeatMeasureIndex = 0xFFFF;
                         }
 
@@ -2427,14 +2393,15 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
 
                         if (ParentOffset != 0)
                         {
+                            // Return from the repeated measure to the command following the 0xFC origin.
                             Offset = ParentOffset;
-                            ParentOffset = 0x00;
 
+                            ParentOffset = 0;
                             RepeatMeasureIndex = 0xFFFF;
                         }
 
+                        // Remember the start of the next measure.
                         MeasureOffsets.push_back(Offset);
-                        BarCount++;
 
                         if (_Options.WriteBarMarkers)
                         {
@@ -2451,10 +2418,10 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
                                 midiStream.WriteEvent(midi::ControlChange, 0x6F, 0);
 
                             Loops[LoopIndex].ParentOffset = ParentOffset;
-                            Loops[LoopIndex].StartOffset = Offset;
-                            Loops[LoopIndex].Count = 0;
+                            Loops[LoopIndex].StartOffset  = Offset;
+                            Loops[LoopIndex].Count        = 0;
 
-                            LoopIndex++;
+                            ++LoopIndex;
                         }
 
                         CmdP0 = 0;
@@ -2527,7 +2494,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, uint32_t size, size_t & offset, t
     if (DstChannel == 0xFF)
         midiStream.SetDuration(0);
 
-    midiStream.SetDuration(RunningNotes.Flush(midiStream, false));
+    midiStream.SetDuration(midiStream.RunningNotes.Flush(midiStream, false));
 
     offset = TrackHead + TrackSize;
 }
