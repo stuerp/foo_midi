@@ -1,5 +1,5 @@
 
-/** $VER: RCP.h (2026.11.29) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
+/** $VER: RCP.h (2026.12.02) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
 
 #pragma once
 
@@ -14,7 +14,7 @@
 namespace rcp
 {
 
-#define SYXOPT_DELAY 0x01
+constexpr uint8_t SYXOPT_DELAY = 0x01;  // Insert a delay after a SysEx in the MIDI stream.
 
 uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool leaveLast);
 uint32_t BPM2Ticks(uint16_t bpm, uint8_t scale);

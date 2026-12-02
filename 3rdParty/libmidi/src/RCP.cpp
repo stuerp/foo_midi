@@ -1,5 +1,5 @@
 
-/** $VER: RCP.cpp (2026.11.29) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
+/** $VER: RCP.cpp (2026.12.02) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
 
 #include "pch.h"
 
@@ -35,7 +35,7 @@ struct loop_t
 };
 
 /// <summary>
-/// 
+/// Returns the length of the byte array after removing trailing occurrences of <paramref name="trimChar"/>. Optionally preserves one trailing occurrence.
 /// </summary>
 uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool leaveLast)
 {
@@ -56,24 +56,13 @@ uint16_t GetTrimmedLength(const char * data, uint16_t size, char trimChar, bool 
 /// <summary>
 /// Converts RCP BPM to MIDI ticks.
 /// </summary>
-uint32_t BPM2Ticks(uint16_t bpm, uint8_t scale)
+inline uint32_t BPM2Ticks(uint16_t bpm, uint8_t scale)
 {
-//  formula: Ticks = (60 000 000.0 / bpm) * (scale / 64.0)
-    const uint32_t Denominator = (uint32_t) (bpm * scale);
-
-    return ((uint64_t) (60'000'000u) * 64u) / Denominator;
+    return ((uint64_t) (60'000'000u) * 64u) / (uint32_t) (bpm * scale);
 }
 
 /// <summary>
-/// 
-/// </summary>
-inline uint32_t MulDivCeil(uint32_t val, uint32_t mul, uint32_t div)
-{
-    return (uint32_t) (((uint64_t) val * mul + div - 1) / div);
-}
-
-/// <summary>
-/// Writes a Roland SysEx message in chunks.
+/// Writes a Roland SysEx message in blocks.
 /// </summary>
 void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, const uint8_t * data, uint32_t size, uint8_t flags, uint32_t blockSize)
 {
@@ -81,10 +70,10 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
 
     for (uint32_t Offs = 0; Offs < size; )
     {
-        uint32_t Size    = std::min(size - Offs, blockSize);
-        uint32_t syxOffs = ((Data & 0x00007F) << 0) | ((Data & 0x003F80) << 1) | ((Data & 0x1FC000) << 2);
+        const uint32_t Size    = std::min(size - Offs, blockSize);
+        const uint32_t SyxOffs = ((Data & 0x00007F) << 0) | ((Data & 0x003F80) << 1) | ((Data & 0x1FC000) << 2);
 
-        WriteRolandSysEx(syxHdr, syxOffs, data + Offs, Size, flags);
+        WriteRolandSysEx(syxHdr, SyxOffs, data + Offs, Size, flags);
 
         Data += Size;
         Offs += Size;
@@ -115,7 +104,7 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
     _Data[_Offs + 0x05] = (address >>  8) & 0x7F;
     _Data[_Offs + 0x06] = (address >>  0) & 0x7F;
 
-    ::memcpy(_Data + _Offs + 0x07, data, size);
+    ::memcpy(_Data + (_Offs + 0x07), data, size);
 
     {
         uint8_t Checksum = 0;
@@ -123,12 +112,17 @@ void midi_stream_t::WriteRolandSysEx(const uint8_t * syxHdr, uint32_t address, c
         for (uint32_t i = 0x04; i < 0x07 + size; ++i)
             Checksum += _Data[_Offs + i];
 
-        _Data[_Offs + size + 0x07] = (uint8_t) ((-Checksum) & 0x7F);
+        _Data[_Offs + (size + 0x07)] = (uint8_t) ((-Checksum) & 0x7F);
     }
 
-    _Data[_Offs + size + 0x08] = 0xF7;
+    _Data[_Offs + (size + 0x08)] = 0xF7;
 
     _Offs += Size;
+
+    const auto MulDivCeil = [](uint32_t val, uint32_t mul, uint32_t div) -> uint32_t
+    {
+        return (uint32_t) ((((uint64_t) val * mul) + (div - 1u)) / div);
+    };
 
     if (flags & SYXOPT_DELAY)
         _Duration += MulDivCeil(1 + Size, _TPQN * 320, _Tempo); // F0 status code + data size
