@@ -36,7 +36,6 @@
     <ClCompile Include="Players\FMMPlayer.cpp" />
     <ClCompile Include="Infrastructure\Channels.cpp" />
     <ClCompile Include="Infrastructure\PreferencesFM.cpp" />
-    <ClCompile Include="Players\NukedSC-55Player.cpp" />
     <ClCompile Include="Players\CLAPPlayer.cpp" />
     <ClCompile Include="Infrastructure\CLAPPlugIn.cpp" />
     <ClCompile Include="Infrastructure\MainMenu.cpp" />
@@ -49,6 +48,7 @@
     <ClCompile Include="Players\SoundfontList.cpp" />
     <ClCompile Include="Infrastructure\CLAPHost.cpp" />
     <ClCompile Include="Infrastructure\CLAPEvents.cpp" />
+    <ClCompile Include="Players\NukedSC-55Player.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="3rdParty\Nuke\interface.h" />
@@ -187,7 +187,6 @@
     <ClInclude Include="Players\FMMPlayer.h" />
     <ClInclude Include="Infrastructure\Channels.h" />
     <ClInclude Include="Infrastructure\CriticalSection.h" />
-    <ClInclude Include="Players\NukedSC-55Player.h" />
     <ClInclude Include="Players\CLAPPlayer.h" />
     <ClInclude Include="Infrastructure\CLAPPlugIn.h" />
     <ClInclude Include="3rdParty\foo_vis_midi\API.h" />
@@ -199,6 +198,7 @@
     <ClInclude Include="Infrastructure\CLAPHost.h" />
     <ClInclude Include="Players\OPNPlayer\Nineko.wopn.h" />
     <ClInclude Include="Infrastructure\CLAPEvents.h" />
+    <ClInclude Include="Players\NukedSC-55Player.h" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="sflist">

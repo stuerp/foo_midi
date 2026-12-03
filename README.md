@@ -99,7 +99,7 @@ To create the component first build the x64 configuration and next the x86 confi
 
 v3.4.0.0-alpha5, 2026-xx-xx
 
--
+- Changed: Built with foobar2000 SDK 2026-12-03.
 
 You can read the full history [here](docs/History.md).
 
