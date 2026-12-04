@@ -1,5 +1,5 @@
 
-/** $VER: CLAPHost.h (2026.11.27) P. Stuer - Implements a CLAP host **/
+/** $VER: CLAPHost.h (2026.12.04) P. Stuer - Implements a CLAP host **/
 
 #pragma once
 
@@ -86,8 +86,8 @@ private:
     void GetPlugInDescriptors_(const fs::path & directoryPath) noexcept;
     void GetPlugInEntries(const fs::path & filePath, const std::function<void (const std::string & id, const std::string & name, uint32_t index, bool hasGUI)> & callback) noexcept;
 
-    static bool VerifyNotePorts(const clap_plugin_t * plugIn) noexcept;
-    static bool VerifyAudioPorts(const clap_plugin_t * plugIn) noexcept;
+    static bool VerifyNotePorts(const clap_plugin_t * plugIn, const char * plugInName) noexcept;
+    static bool VerifyAudioPorts(const clap_plugin_t * plugIn, const char * plugInName) noexcept;
     static bool HasGUI(const clap_plugin_t * plugIn, bool isFloatingGUI) noexcept;
 
     bool RegisterTimer(uint32_t period, clap_id * timerId) noexcept;

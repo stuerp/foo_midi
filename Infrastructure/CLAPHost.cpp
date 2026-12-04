@@ -1,5 +1,5 @@
 
-/** $VER: CLAPHost.cpp (2026.11.27) P. Stuer - Implements a CLAP host **/
+/** $VER: CLAPHost.cpp (2026.12.04) P. Stuer - Implements a CLAP host **/
 
 #include "pch.h"
 
@@ -547,20 +547,20 @@ void Host::GetPlugInEntries(const fs::path & filePath, const std::function<void(
                             {
                                 if (PlugIn->init(PlugIn))
                                 {
-                                    if (VerifyNotePorts(PlugIn) && VerifyAudioPorts(PlugIn))
+                                    if (VerifyNotePorts(PlugIn, SafeString(Descriptor->name)) && VerifyAudioPorts(PlugIn, SafeString(Descriptor->name)))
                                         callback(std::string(Descriptor->id), std::string(Descriptor->name), i, HasGUI(PlugIn, false));
                                 }
                                 else
-                                    Log.AtError().Write(STR_COMPONENT_BASENAME " failed to initialize plug-in.");
+                                    Log.AtError().Write(STR_COMPONENT_BASENAME " failed to initialize CLAP plug-in \"%s\".", SafeString(Descriptor->name));
 
                                 PlugIn->destroy(PlugIn);
                             }
                         }
                         else
                             Log.AtInfo().Write(STR_COMPONENT_BASENAME,
-                                " CLAP host CLAP version %d.%d.%d is not compatible with plug-in CLAP version %d.%d.%d.",
+                                " CLAP host CLAP version %d.%d.%d is not compatible with plug-in \"%s\" CLAP version %d.%d.%d.",
                                 CLAP_VERSION.major, CLAP_VERSION.minor, CLAP_VERSION.revision,
-                                Descriptor->clap_version.major, Descriptor->clap_version.minor, Descriptor->clap_version.revision);
+                                SafeString(Descriptor->name), Descriptor->clap_version.major, Descriptor->clap_version.minor, Descriptor->clap_version.revision);
                     }
                 }
             }
@@ -576,7 +576,7 @@ void Host::GetPlugInEntries(const fs::path & filePath, const std::function<void(
 /// <summary>
 /// Verifies if the note ports of the plug-in meet our conditions.
 /// </summary>
-bool Host::VerifyNotePorts(const clap_plugin_t * plugIn) noexcept
+bool Host::VerifyNotePorts(const clap_plugin_t * plugIn, const char * plugInName) noexcept
 {
     if (plugIn->get_extension == nullptr)
         return true;
@@ -585,7 +585,7 @@ bool Host::VerifyNotePorts(const clap_plugin_t * plugIn) noexcept
 
     if (NotePorts == nullptr)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins without the Note Ports extension.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-in \"%s\" without the Note Ports extension.", plugInName);
 
         return false;
     }
@@ -619,14 +619,14 @@ bool Host::VerifyNotePorts(const clap_plugin_t * plugIn) noexcept
 
     if (!NotePorts->get(plugIn, PortIndex, InputPort, &PortInfo))
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to get input port information.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to get input port information from CLAP plug-in \"%s\".", plugInName);
 
         return false;
     }
 
     if ((PortInfo.supported_dialects & CLAP_NOTE_DIALECT_MIDI) == 0)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with note ports without MIDI dialect support.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP \"%s\" with note ports without MIDI dialect support.", plugInName);
 
         return false;
     }
@@ -637,7 +637,7 @@ bool Host::VerifyNotePorts(const clap_plugin_t * plugIn) noexcept
 /// <summary>
 /// Verifies the audio ports of the plug-in meet our conditions.
 /// </summary>
-bool Host::VerifyAudioPorts(const clap_plugin_t * plugIn) noexcept
+bool Host::VerifyAudioPorts(const clap_plugin_t * plugIn, const char * plugInName) noexcept
 {
     if (plugIn->get_extension == nullptr)
         return true;
@@ -646,7 +646,7 @@ bool Host::VerifyAudioPorts(const clap_plugin_t * plugIn) noexcept
 
     if (AudioPorts == nullptr)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins without the Audio Ports extension.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-in \"%s\" without the Audio Ports extension.", plugInName);
 
         return false;
     }
@@ -678,14 +678,14 @@ bool Host::VerifyAudioPorts(const clap_plugin_t * plugIn) noexcept
 
     if (!AudioPorts->get(plugIn, PortIndex, OutputPort, &OutPortInfo))
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to get output port information.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to get output port information from CLAP plug-in \"%s\".", plugInName);
 
         return false;
     }
 
     if (!(OutPortInfo.channel_count == 2 && ::strcmp(OutPortInfo.port_type, CLAP_PORT_STEREO) == 0))
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with more than 2 output channels in stereo.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-in \"%s\" with more than 2 output channels in stereo.", plugInName);
 
         return false;
     }
