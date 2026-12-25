@@ -8,7 +8,6 @@
 #include <clap/clap.h>
 
 #include "CLAPPlugIn.h"
-#include "CLAPWindow.h"
 
 namespace CLAP
 {
@@ -23,9 +22,9 @@ struct PlugInEntry
 {
     std::string Id;
     std::string Name;
-    uint32_t Index;
+    uint32_t Index = 0;
     fs::path FilePath;
-    bool HasEditor;
+    bool HasEditor = false;
 };
 
 /// <summary>
@@ -121,8 +120,8 @@ private:
 
     struct Timer
     {
-        clap_id Id;
-        UINT_PTR Handle;
+        clap_id Id = 0;
+        UINT_PTR Handle = 0;
     };
 
     PlugIn * _EditorPlugIn;

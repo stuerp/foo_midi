@@ -11,7 +11,6 @@
 #include "CLAPHost.h"
 #include "CLAPEvents.h"
 #include "CLAPWindow.h"
-#include "CLAPPlayer.h"
 
 #include "CriticalSection.h"
 

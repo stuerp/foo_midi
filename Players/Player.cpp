@@ -1,5 +1,5 @@
 
-/** $VER: Player.cpp (2026.11.28) **/
+/** $VER: Player.cpp (2026.12.25) **/
 
 #include "pch.h"
 
@@ -13,6 +13,8 @@
 
 #include <array>
 #include <fstream>
+
+#pragma warning(disable: 4820)
 
 /// <summary>
 /// Loads the specified MIDI container.
@@ -32,13 +34,18 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
     _Messages.clear();
     _SysExMap = midi::sysex_table_t();
     _PortNumbers.clear();
-    _MessageIndex = 0;
-    _MessageIndexLoopBegin = ~0u;
-    _LoopEndIndex = ~0u;
 
-    _FrameIndex = 0;
-    _FrameCount = 0;
+    _MessageIndex          = 0;
+    _MessageIndexLoopBegin = ~0u;
+    _LoopEndIndex          = ~0u;
+
+    _FrameIndex      = 0;
+    _FrameCount      = 0;
     _FramesRemaining = 0;
+
+    _PendingFrameOffset  = 0;
+    _PendingFrameCount   = 0;
+
     _FrameIndexLoopBegin = 0;
 
     // Initialize the event stream.
@@ -59,8 +66,8 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
         _FileFormat = container.FileFormat;
     }
 
-    int64_t Semitones = CfgSemitones;
-    int64_t Microtones = CfgMicrotones;
+    const int64_t Semitones = CfgSemitones;
+    const int64_t Microtones = std::clamp((int64_t) CfgMicrotones, (int64_t) -8192, (int64_t) 8191);
 
     // Transpose the Note On/Off messages and insert Pitch Bend Change messages if necessary.
     if ((Semitones != 0) || (Microtones != 0))
@@ -81,7 +88,7 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
                 const auto StatusCode = (uint8_t) (Message.Data);
                 const auto Data1      = (uint8_t) (Message.Data >>  8);
                 const auto Data2      = (uint8_t) (Message.Data >> 16);
-                const auto PortNumber = (uint8_t) (Message.Data >> 24);
+                const auto PortNumber = (uint8_t) ((Message.Data >> 24) & 0x7F);
 
                 const auto EventType     = StatusCode & 0xF0;
                 const auto ChannelNumber = StatusCode & 0x0F;
@@ -95,7 +102,7 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
                 {
                     if ((EventType == midi::StatusCode::NoteOn) || (EventType == midi::StatusCode::NoteOff))
                     {
-                        const int NewValue = std::clamp((int) Data1 + (int) Semitones, 0, 127);
+                        const int NewValue = (int) std::clamp((int64_t) Data1 + Semitones, (int64_t) 0, (int64_t) 127);
 
                         Message.Data = midi::PackMessage(StatusCode, (uint8_t) NewValue, Data2, PortNumber);
                     }
@@ -112,7 +119,7 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
                     {
                         const auto NewStatusCode = (uint8_t) (midi::StatusCode::PitchBendChange + ChannelNumber);
 
-                        const int NewValue = std::clamp(midi::BytesToPitchBend(Data1, Data2) + (int) Microtones, -8192, 8191);
+                        const int NewValue = (int) std::clamp((int64_t) midi::BytesToPitchBend(Data1, Data2) + Microtones, (int64_t) -8192, (int64_t) 8191);
                         const auto [LSB, MSB] = midi::PitchBendToBytes(NewValue);
 
                         Message.Data = midi::PackMessage(NewStatusCode, LSB, MSB, PortNumber);
@@ -157,7 +164,7 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
                 if (midi::sysex_t::IsGMSystemOn(Data, Size) || midi::sysex_t::IsGM2SystemOn(Data, Size) || midi::sysex_t::IsGSSystemOn(Data, Size) || midi::sysex_t::IsXGSystemOn(Data, Size))
                 {
                     for (size_t Channel = 0; Channel < ChannelCount; ++Channel)
-                        NeedPitchBend[((size_t) PortNumber * ChannelCount) + Channel] = true;
+                        NeedPitchBend[((size_t) (PortNumber & 0x7F) * ChannelCount) + Channel] = true;
                 }
             }
         }
@@ -169,7 +176,11 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
         _FrameCount = container.GetDuration(subSongIndex, true);
 
         if (_LoopType == LoopType::NeverLoopAddDecayTime)
-            _FrameCount += _DecayTime;
+        {
+            const uint64_t FrameCount = (uint64_t) _FrameCount + _DecayTime;
+
+            _FrameCount = (uint32_t) std::min(FrameCount, (uint64_t) std::numeric_limits<uint32_t>::max());
+        }
         else
         if (_LoopType >= LoopType::LoopWhenDetectedAndFade)
         {
@@ -278,194 +289,124 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
 /// <remarks>All calculations are in samples. The MIDIStreamEvent::Timestamps have already been from ms to samples before playing starts.</remarks>
 uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
 {
-    assert(_Messages.size());
+    if (_Messages.empty() || (frameCount == 0) || (frameData == nullptr) || (_FrameCount == 0))
+        return 0;
 
     if (!Startup())
         return 0;
 
 #ifdef HAVE_FOO_VIS_MIDI
-    uint32_t OldFrameIndex = _FrameIndex;
+    const uint32_t OldFrameIndex = _FrameIndex;
 #endif
 
-#ifdef _DEBUG
-//  wchar_t Line[256]; ::swprintf_s(Line, _countof(Line), L"Event: %6d/%6d | Sample: %8d/%8d | Chunk: %6d, Rem: %8d\n", (int) _MessageIndex, (int) _Messages.size(), (int) _Time, (int) _TotalTime, (int) size, (int) _TimeRemaining); ::OutputDebugStringW(Line);
-#endif
-
-    const uint32_t BlockSize    = GetBlockSize();
+    const uint32_t BlockSize = GetBlockSize();
     const uint32_t ChannelCount = GetAudioChannelCount();
 
+    if (ChannelCount == 0)
+        return 0;
+
     uint32_t FrameIndex = 0;
-    uint32_t BlockToDo = 0;
 
-    while ((FrameIndex < frameCount) && (_FramesRemaining != 0))
+    // Advance the MIDI timeline, rendering directly or scheduling events inside a fixed-size block.
+    const auto Advance = [&](audio_sample * data, uint32_t count, bool isBlock) -> uint32_t
     {
-        uint32_t Remainder = _FramesRemaining;
+        uint32_t FramesDone = 0;
 
-        if (Remainder > frameCount - FrameIndex)
-            Remainder = frameCount - FrameIndex;
-
-        if ((BlockSize != 0) && (Remainder > BlockSize))
-            Remainder = BlockSize;
-
-        if (Remainder < BlockSize)
+        while (FramesDone < count)
         {
-            _FramesRemaining = 0;
-            BlockToDo = Remainder;
-            break;
-        }
-
-        {
-            Render(frameData + (FrameIndex * ChannelCount), Remainder);
-
-            FrameIndex += Remainder;
-            _FrameIndex += Remainder;
-        }
-
-        _FramesRemaining -= Remainder;
-    }
-
-    while (FrameIndex < frameCount)
-    {
-        uint32_t Remainder = _FrameCount - _FrameIndex;
-
-        if (Remainder > frameCount - FrameIndex)
-            Remainder = frameCount - FrameIndex;
-
-        const uint32_t NewFrameIndex = _FrameIndex + Remainder;
-
-        {
-            // Determine how many messages to process to reach the new position in the sample stream.
-            size_t NewMessageIndex = _MessageIndex;
-
-            while ((NewMessageIndex < _Messages.size()) && (_Messages[NewMessageIndex].Time < NewFrameIndex))
-                NewMessageIndex++;
-
-            // Process MIDI events until we've generated enough samples to reach the new position in the sample stream.
-            if (NewMessageIndex > _MessageIndex)
+            // Process events at the current timestamp before rendering its first sample.
+            while ((_MessageIndex < _Messages.size()) && (_Messages[_MessageIndex].Time <= _FrameIndex))
             {
-                for (; _MessageIndex < NewMessageIndex; ++_MessageIndex)
-                {
-                    const midi::message_t & m = _Messages[_MessageIndex];
+                const midi::message_t & Message = _Messages[_MessageIndex++];
 
-                #ifdef HAVE_FOO_VIS_MIDI
-                    if (_MusicKeyboard.is_valid())
-                        _MusicKeyboard->ProcessMessage(m.Data, m.Time);
-                #endif
+            #ifdef HAVE_FOO_VIS_MIDI
+                if (_MusicKeyboard.is_valid())
+                    _MusicKeyboard->ProcessMessage(Message.Data, Message.Time);
+            #endif
 
-                    int64_t ToDo = (int64_t) m.Time - (int64_t) _FrameIndex - (int64_t) BlockToDo;
-
-                    if (ToDo > 0)
-                    {
-                        if (ToDo > (int64_t) (frameCount - FrameIndex))
-                        {
-                            _FramesRemaining = (uint32_t) (ToDo - (int64_t) (frameCount - FrameIndex));
-                            ToDo = (int64_t) (frameCount - FrameIndex);
-                        }
-
-                        if ((ToDo > 0) && (BlockSize == 0))
-                        {
-                            Render(frameData + (FrameIndex * ChannelCount), (uint32_t) ToDo);
-
-                            FrameIndex += (uint32_t) ToDo;
-                            _FrameIndex += (uint32_t) ToDo;
-                        }
-
-                        if (_FramesRemaining != 0)
-                        {
-                            _FramesRemaining += BlockToDo;
-
-                            return FrameIndex;
-                        }
-                    }
-
-                    if (BlockSize == 0)
-                        SendEventFiltered(m.Data);
-                    else
-                    {
-                        BlockToDo += (uint32_t) ToDo;
-
-                        while (BlockToDo >= BlockSize)
-                        {
-                            Render(frameData + (FrameIndex * ChannelCount), BlockSize);
-
-                            FrameIndex += BlockSize;
-                            _FrameIndex += BlockSize;
-
-                            BlockToDo -= BlockSize;
-                        }
-
-                        SendEventFiltered(m.Data, BlockToDo);
-                    }
-                }
-            }
-        }
-
-        if (FrameIndex < frameCount)
-        {
-            Remainder = ((_MessageIndex < _Messages.size()) ? _Messages[_MessageIndex].Time : _FrameCount) - _FrameIndex;
-
-            if (BlockSize != 0)
-                BlockToDo = Remainder;
-
-            {
-                if (Remainder > frameCount - FrameIndex)
-                    Remainder = frameCount - FrameIndex;
-
-                if ((BlockSize != 0) && (Remainder > BlockSize))
-                    Remainder = BlockSize;
-            }
-
-            if (Remainder >= BlockSize)
-            {
-                {
-                    Render(frameData + (FrameIndex * ChannelCount), Remainder);
-
-                    FrameIndex += Remainder;
-                    _FrameIndex += Remainder;
-                }
-
-                if (BlockSize != 0)
-                    BlockToDo -= Remainder;
-            }
-        }
-
-        if (BlockSize == 0)
-            _FrameIndex = NewFrameIndex;
-
-        // Have we reached the end of the song?
-        if (NewFrameIndex >= _FrameCount)
-        {
-            // Process any remaining messages.
-            for (; _MessageIndex < _Messages.size(); ++_MessageIndex)
-            {
-                if (BlockSize == 0)
-                    SendEventFiltered(_Messages[_MessageIndex].Data);
+                if (isBlock)
+                    SendEventFiltered(Message.Data, FramesDone);
                 else
-                    SendEventFiltered(_Messages[_MessageIndex].Data, BlockToDo);
+                    SendEventFiltered(Message.Data);
             }
 
-            if ((_LoopType == LoopType::LoopWhenDetectedAndFade) || (_LoopType == LoopType::LoopWhenDetectedForever))
+            if (_FrameIndex >= _FrameCount)
             {
-                if (_MessageIndexLoopBegin != ~0)
+                if (((_LoopType == LoopType::LoopWhenDetectedAndFade) || (_LoopType == LoopType::LoopWhenDetectedForever)) && (_MessageIndexLoopBegin != ~0u) && (_FrameIndexLoopBegin < _FrameCount))
                 {
                     _MessageIndex = _MessageIndexLoopBegin;
                     _FrameIndex = _FrameIndexLoopBegin;
                 }
                 else
+                if (((_LoopType == LoopType::RepeatAndFade) || (_LoopType == LoopType::RepeatForever)) && (_FrameCount != 0))
+                {
+                    _MessageIndex = 0;
+                    _FrameIndex = 0;
+                }
+                else
                     break;
+
+                continue;
             }
-            else
-            if ((_LoopType == LoopType::RepeatAndFade) || (_LoopType == LoopType::RepeatForever))
+
+            uint32_t NextFrame = _FrameCount;
+
+            if (_MessageIndex < _Messages.size())
+                NextFrame = std::min(NextFrame, _Messages[_MessageIndex].Time);
+
+            if (NextFrame <= _FrameIndex)
+                break; // Malformed or unsorted event stream: do not spin indefinitely.
+
+            const uint32_t Remainder = std::min(NextFrame - _FrameIndex, count - FramesDone);
+
+            if (!isBlock)
+                Render(data + ((size_t) FramesDone * ChannelCount), Remainder);
+
+            FramesDone += Remainder;
+            _FrameIndex += Remainder;
+        }
+
+        return FramesDone;
+    };
+
+    if (BlockSize == 0)
+    {
+        FrameIndex = Advance(frameData, frameCount, false);
+    }
+    else
+    {
+        if (BlockSize > std::numeric_limits<size_t>::max() / ChannelCount)
+            return 0;
+
+        const size_t SampleCount = (size_t) BlockSize * ChannelCount;
+
+        while (FrameIndex < frameCount)
+        {
+            if (_PendingFrameOffset == _PendingFrameCount)
             {
-                _MessageIndex = 0;
-                _FrameIndex = 0;
+                _PendingFrameOffset = 0;
+                _PendingFrameCount = 0;
+                _PendingAudio.resize(SampleCount);
+
+                const uint32_t FramesDone = Advance(nullptr, BlockSize, true);
+
+                if (FramesDone == 0)
+                    break;
+
+                // Fixed-block synthesizers must receive complete rendering blocks.
+                Render(_PendingAudio.data(), BlockSize);
+
+                _PendingFrameCount = FramesDone;
             }
-            else
-                break;
+
+            const uint32_t FramesToCopy = std::min(_PendingFrameCount - _PendingFrameOffset, frameCount - FrameIndex);
+
+            ::memcpy(frameData + ((size_t) FrameIndex * ChannelCount), _PendingAudio.data() + ((size_t) _PendingFrameOffset * ChannelCount), (size_t) FramesToCopy * ChannelCount * sizeof(audio_sample));
+
+            FrameIndex += FramesToCopy;
+            _PendingFrameOffset += FramesToCopy;
         }
     }
-
-    _FramesRemaining = BlockToDo;
 
 #ifdef HAVE_FOO_VIS_MIDI
     if (_MusicKeyboard2.is_valid())
@@ -483,6 +424,9 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
 /// </summary>
 void player_t::Seek(uint32_t newFrameIndex)
 {
+    _PendingFrameOffset = 0;
+    _PendingFrameCount = 0;
+
     if (newFrameIndex >= _FrameCount)
     {
         if ((_LoopType >= LoopType::LoopWhenDetectedAndFade) && (_FrameIndexLoopBegin < _FrameCount))
@@ -641,10 +585,18 @@ void player_t::Seek(uint32_t newFrameIndex)
 /// </summary>
 void player_t::SetSampleRate(uint32_t sampleRate)
 {
+    _PendingFrameOffset = 0;
+    _PendingFrameCount = 0;
+
     if ((_SampleRate == sampleRate) || (sampleRate == 0))
         return;
 
-    #pragma warning(disable: 4820)
+    if (_SampleRate == 0)
+    {
+        _SampleRate = sampleRate;
+        return;
+    }
+
     const auto ScaleFrames = [&, sampleRate](uint32_t value) noexcept -> uint32_t
     {
         const uint64_t ScaledValue = (((uint64_t) value * sampleRate) + (_SampleRate / 2)) / _SampleRate;
