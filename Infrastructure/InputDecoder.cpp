@@ -1,5 +1,5 @@
  
-/** $VER: InputDecoder.cpp (2026.12.25) **/
+/** $VER: InputDecoder.cpp (2026.11.28) **/
 
 #include "pch.h"
 
@@ -31,8 +31,6 @@
 #include "SCPlayer.h"
 #include "VSTiPlayer.h"
 
-#pragma warning(disable: 4820) // x bytes padding added after data member
-
 /// <summary>
 /// Creates a new instance.
 /// </summary>
@@ -55,6 +53,7 @@ input_decoder_t::input_decoder_t() noexcept :
     _DetectFF7Loops((bool) CfgDetectFF7Loops),
     _DetectRecomposerLoops(true),
 
+    _Player(nullptr),
     _PlayerType(),
 
     _CLAPPlugIn(),
@@ -93,13 +92,6 @@ input_decoder_t::input_decoder_t() noexcept :
 /// </summary>
 input_decoder_t::~input_decoder_t() noexcept
 {
-    if (_Player != nullptr)
-    {
-        Log.AtTrace().Write(STR_COMPONENT_BASENAME " is deleting player 0x%016llX.", _Player.get());
-
-        _Player.reset();
-    }
-
     for (const auto & sf : _Soundfonts)
     {
         if (sf.IsTemporary)
@@ -108,6 +100,14 @@ input_decoder_t::~input_decoder_t() noexcept
             ::DeleteFileA((const char *) sf.FilePath.string().c_str());
         }
     }
+
+    if (_Player != nullptr)
+    {
+        Log.AtTrace().Write(STR_COMPONENT_BASENAME " is deleting player 0x%016llX.", _Player);
+
+        delete _Player;
+        _Player = nullptr;
+    }
 }
 
 /// <summary>
@@ -115,14 +115,11 @@ input_decoder_t::~input_decoder_t() noexcept
 /// </summary>
 void input_decoder_t::open(service_ptr_t<file> file, const char * filePath, t_input_open_reason, abort_callback & abortHandler)
 {
-    abortHandler.check();
-
     if (file.is_empty())
         filesystem::g_open(file, filePath, filesystem::open_mode_read, abortHandler);
 
     _FilePath = filesystem::g_get_native_path(filePath);
 
-    // Get and validate the file statistics.
     {
         _FileStats = file->get_stats(abortHandler);
 
@@ -135,33 +132,9 @@ void input_decoder_t::open(service_ptr_t<file> file, const char * filePath, t_in
             throw exception_io_unsupported_format();
     }
 
-    // Read the file.
     std::vector<uint8_t> Object((size_t) _FileStats.m_size);
 
     file->read_object(Object.data(), (t_size) _FileStats.m_size, abortHandler);
-
-    // Reset the decoder state.
-    _Player.reset();
-
-    _LoopRange.Clear();
-    _FadeRange.Clear();
-
-    _FrameIndex = 0;
-    _FrameCount = 0;
-
-    _IsEndOfContainer = false;
-    _IsFirstBlock     = false;
-
-    _IsMT32 = false;
-    _IsGS   = false;
-    _IsXG   = false;
-
-    _ActualSampleRate = _RequestedSampleRate;
-
-    _ActiveVoiceCount = 0;
-    _PeakVoiceCount   = 0;
-
-    _AudioChunkDuration = 0.;
 
     // Try to process the data as a SysEx sequence.
     {
@@ -261,6 +234,8 @@ void input_decoder_t::open(service_ptr_t<file> file, const char * filePath, t_in
 
     if (CfgSkipToFirstNote)
         _Container.TrimStart();
+
+    _LoopRange.Clear();
 }
 
 /// <summary>
@@ -277,13 +252,6 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
     _DecoderFlags = flags;
     _IsFirstBlock = true;
-
-    _ActualSampleRate = _RequestedSampleRate;
-
-    _ActiveVoiceCount = 0;
-    _PeakVoiceCount   = 0;
-
-    _AudioChunkDuration = 0.;
 
     // Initialize time parameters.
     {
@@ -357,9 +325,16 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
         // Emu de MIDI (Sega PSG, Konami SCC and OPLL (Yamaha YM2413))
         case PlayerType::EmuDeMIDI:
         {
-            auto Player = std::make_unique<EdMPlayer>();
+            auto Player = new EdMPlayer;
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
@@ -369,7 +344,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             if (Preset._PlugInFilePath.is_empty())
                 throw pfc::exception("No plug-in specified in preset");
 
-            auto Player = std::make_unique<VSTi::Player>();
+            auto Player = new VSTi::Player;
 
             if (!Player->LoadVST((const char8_t *) Preset._PlugInFilePath.c_str()))
                 throw pfc::exception(pfc::string("Unable to load VSTi plug-in from \"") + Preset._PlugInFilePath + "\"");
@@ -379,7 +354,18 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
             _PlugInName = Player->Name;
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+            {
+                const std::string ErrorMessage = _Player->GetErrorMessage();
+
+                throw pfc::exception(!ErrorMessage.empty() ? ErrorMessage.c_str() : "Failed to load MIDI stream");
+            }
+
             break;
         }
 
@@ -389,9 +375,16 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             if (!_CLAPHost.IsPlugInLoaded())
                 throw pfc::exception("No CLAP plug-in loaded into host");
 
-            auto Player = std::make_unique<CLAPPlayer>();
+            auto Player = new CLAPPlayer;
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
@@ -406,7 +399,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
                     throw pfc::exception("No compatible soundfonts found");
             }
 
-            auto Player = std::make_unique<BMPlayer>();
+            auto Player = new BMPlayer;
 
             Player->SetSoundfonts(_Soundfonts);
 
@@ -416,7 +409,18 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
             Player->XGMode(_IsXG);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+            {
+                const std::string ErrorMessage = _Player->GetErrorMessage();
+
+                throw pfc::exception(!ErrorMessage.empty() ? ErrorMessage.c_str() : "Failed to load MIDI stream");
+            }
+
             break;
         }
 
@@ -431,7 +435,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
                     throw pfc::exception("No compatible soundfonts found");
             }
 
-            auto Player = std::make_unique<FSPlayer>();
+            auto Player = new FSPlayer;
 
             pfc::string DirectoryPath = CfgFluidSynthDirectoryPath;
 
@@ -452,14 +456,28 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             Player->EnableDynamicLoading(CfgFluidSynthDynSampleLoading);
             Player->SetSoundfonts(_Soundfonts);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+            {
+                const std::string ErrorMessage = _Player->GetErrorMessage();
+
+                if (!ErrorMessage.empty())
+                    throw pfc::exception(ErrorMessage.c_str());
+                else
+                    throw pfc::exception("Failed to load MIDI stream");
+            }
+
             break;
         }
 
         // MT32Emu (MT-32)
         case PlayerType::MT32Emu:
         {
-            auto Player = std::make_unique<MT32Player>(_IsMT32, Preset._MT32EmuGMSet);
+            auto Player = new MT32Player(_IsMT32, Preset._MT32EmuGMSet);
 
             pfc::string DirectoryPath = CfgMT32ROMDirectoryPath;
 
@@ -473,11 +491,18 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
             Player->SetAbortHandler(&abortHandler);
             Player->SetROMDirectory(std::u8string((const char8_t *) DirectoryPath.c_str()));
-        /*
+/*
             if (!Player->IsConfigValid())
                 throw pfc::exception("The MT32Emu driver needs a valid MT-32 or CM32L ROM set to play.");
-        */
-            _Player = std::move(Player);
+*/
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
@@ -490,7 +515,7 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
         // LibADLMIDI
         case PlayerType::ADL:
         {
-            auto Player = std::make_unique<ADLPlayer>();
+            auto Player = new ADLPlayer;
 
             Player->SetBankNumber(Preset._ADLBankNumber);
             Player->SetBankFilePath(Preset._ADLBankFilePath);
@@ -499,14 +524,21 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             Player->SetSoftPanning(Preset._ADLSoftPanning); // Call after SetBankNumber()!
             Player->SetEmulatorCore(Preset._ADLEmulatorCore);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
         // LibOPNMIDI
         case PlayerType::OPN:
         {
-            auto Player = std::make_unique<OPNPlayer>();
+            auto Player = new OPNPlayer;
 
             Player->SetBankNumber(Preset._OPNBankNumber);
             Player->SetBankFilePath(Preset._OPNBankFilePath);
@@ -514,7 +546,14 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
             Player->SetSoftPanning(Preset._OPNSoftPanning); // Call after SetBankNumber()!
             Player->SetEmulatorCore(Preset._OPNEmulatorCore);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
@@ -527,20 +566,27 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
         // Nuked OPL3
         case PlayerType::NukedOPL3:
         {
-            auto Player = std::make_unique<NukedOPL3Player>();
+            auto Player = new NukedOPL3Player;
 
             Player->SetSynth(Preset._NukeSynth);
             Player->SetBankNumber(Preset._NukeBank);
             Player->SetSoftPanning(Preset._NukeUsePanning);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
         // Secret Sauce
         case PlayerType::SecretSauce:
         {
-            auto Player = std::make_unique<SCPlayer>();
+            auto Player = new SCPlayer;
 
             fs::path PathName = (const char8_t *) (const char *) CfgSecretSauceDirectoryPath.get();
 
@@ -554,32 +600,53 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
             Player->SetRootPath(PathName);
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
         // MCI
         case PlayerType::MCI:
         {
-            auto Player = std::make_unique<MCIPlayer>();
+            auto Player = new MCIPlayer;
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
         // Nuked SC-55
         case PlayerType::NukedSC55:
         {
-            auto Player = std::make_unique<NukedSC55Player>();
+            auto Player = new NukedSC55Player;
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
 
         // FMMIDI (yuno) (Yamaha YM2608)
         case PlayerType::FMMIDI:
         {
-            auto Player = std::make_unique<FMMPlayer>();
+            auto Player = new FMMPlayer;
 
             pfc::string ProgramsFilePath = CfgProgramsFilePath;
 
@@ -592,24 +659,19 @@ void input_decoder_t::decode_initialize(unsigned subSongIndex, unsigned flags, a
 
             Player->SetProgramsFilePath(pfc::stringcvt::string_os_from_utf8(ProgramsFilePath).get_ptr());
 
-            _Player = std::move(Player);
+            _Player = Player;
+
+            _Player->SetSampleRate(_RequestedSampleRate);
+            _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
+
+            if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
+                throw pfc::exception("Failed to load MIDI stream");
+
             break;
         }
     }
 
-    _Player->SetSampleRate(_RequestedSampleRate);
-    _Player->Configure(Preset._MIDIFlavor, !Preset._UseMIDIEffects);
     _Player->EnableVisualization((_DecoderFlags & input_flag_playback) != 0);
-
-    if (!_Player->Load(_Container, subSongIndex, _LoopType, _DecayTime, _CleanFlags))
-    {
-        const std::string ErrorMessage = _Player->GetErrorMessage();
-
-        if (!ErrorMessage.empty())
-            throw pfc::exception(ErrorMessage.c_str());
-
-        throw pfc::exception("Failed to load MIDI stream");
-    }
 
     _IsEndOfContainer = false;
 }
@@ -622,158 +684,136 @@ bool input_decoder_t::decode_run(audio_chunk & audioChunk, abort_callback & abor
 {
     abortHandler.check();
 
-    if (_IsEndOfContainer || !_Player)
+    if (_IsEndOfContainer)
         return false;
 
-    const uint32_t OldActualSampleRate = _ActualSampleRate;
+    bool Success = false;
 
-    _Player->SetAbortHandler(&abortHandler);
-
-    const uint32_t FrameCount   = 4096;
-    const uint32_t ChannelCount = _Player->GetAudioChannelCount();
-
-    if (ChannelCount == 0)
-        throw exception_io_data("Invalid audio channel count");
-
-    audioChunk.set_data_size((t_size) FrameCount * ChannelCount);
-
-    audio_sample * const FrameData = audioChunk.get_data();
-
-    const uint32_t FramesDone = _Player->Play(FrameData, FrameCount);
-
-    if (FramesDone == 0)
+    if (_Player)
     {
-        const std::string ErrorMessage = _Player->GetErrorMessage();
+        const auto OldActualSampleRate = _ActualSampleRate;
 
-        if (!ErrorMessage.empty())
-            throw exception_io_data(ErrorMessage.c_str());
+        _Player->SetAbortHandler(&abortHandler);
 
-        _IsEndOfContainer = true;
+        const uint32_t FrameCount = 4096;
+        const uint32_t ChannelCount = _Player->GetAudioChannelCount();
 
-        return false;
-    }
+        audioChunk.set_data_size((t_size) FrameCount * ChannelCount);
 
-    if (FramesDone > FrameCount)
-        throw exception_io_data("Invalid audio frame count");
+        audio_sample * const FrameData = audioChunk.get_data();
 
-    _ActualSampleRate = _Player->GetSampleRate(); // Allows us to store the actual sample rate in the info field.
+        const uint32_t FramesDone = _Player->Play(FrameData, FrameCount);
 
-    if ((_ActualSampleRate == 0) || (OldActualSampleRate == 0))
-        throw exception_io_data("Invalid audio sample rate");
-
-    // Recalculate some sample rate-dependent parameters if the player changed the actual sample rate.
-    if (_ActualSampleRate != OldActualSampleRate)
-    {
-        const auto ScaleFrames = [&, OldActualSampleRate](uint32_t value) noexcept -> uint32_t
+        if (FramesDone == 0)
         {
-            const uint64_t ScaledValue = (((uint64_t) value * _ActualSampleRate) + (OldActualSampleRate / 2)) / OldActualSampleRate;
+            const std::string ErrorMessage = _Player->GetErrorMessage();
 
-            return (uint32_t) std::min(ScaledValue, (uint64_t) std::numeric_limits<uint32_t>::max());
-        };
+            if (!ErrorMessage.empty())
+                throw exception_io_data(ErrorMessage.c_str());
 
-        _FrameIndex = ScaleFrames(_FrameIndex);
-        _FrameCount = ScaleFrames(_FrameCount);
-
-        if (_FadeRange.HasBegin())
-            _FadeRange.SetBegin(ScaleFrames(_FadeRange.Begin()));
-
-        if (_FadeRange.HasEnd())
-            _FadeRange.SetEnd(ScaleFrames(_FadeRange.End()));
-    }
-
-    audioChunk.set_srate(_ActualSampleRate);
-    audioChunk.set_channels(ChannelCount);
-    audioChunk.set_sample_count(FramesDone);
-
-    // Scale the samples if fading was requested.
-    const uint32_t BlockBegin = _FrameIndex;
-    const uint64_t BlockEnd64 = (uint64_t) BlockBegin + FramesDone;
-    const uint32_t BlockEnd   = (uint32_t) std::min(BlockEnd64, (uint64_t) std::numeric_limits<uint32_t>::max());
-
-    _FrameIndex = BlockEnd;
-
-    if (_FadeRange.IsSet() && (BlockEnd >= _FadeRange.Begin()))
-    {
-        const uint32_t FadeBegin = _FadeRange.Begin();
-        const uint32_t FadeEnd   = _FadeRange.End();
-
-        if (FadeEnd > FadeBegin)
-        {
-            const uint32_t Begin = std::max(FadeBegin, BlockBegin);
-            const uint32_t End   = std::min(FadeEnd,   BlockEnd);
-
-            for (uint32_t i = Begin; i < End; ++i)
-            {
-                audio_sample * Frame = audioChunk.get_data() + ((size_t) (i - BlockBegin) * ChannelCount);
-
-                const audio_sample Scale = (audio_sample) (FadeEnd - i) / (audio_sample) (FadeEnd - FadeBegin);
-
-                for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
-                    Frame[Channel] *= Scale;
-            }
+            return false;
         }
 
-        // Stop playback when the fade-out has completed, including zero-length fades.
-        if (BlockEnd >= FadeEnd)
+        _ActualSampleRate = _Player->GetSampleRate(); // Allows us to store the actual sample rate in the info field.
+
+        // Recalculate some sample rate-dependent parameters if the player changed the actual sample rate.
+        if (_ActualSampleRate != OldActualSampleRate)
         {
-            const uint32_t FramesRemaining = (FadeEnd > BlockBegin) ? FadeEnd - BlockBegin : 0;
-
-            audioChunk.set_sample_count(FramesRemaining);
-
-            _IsEndOfContainer = true;
-
-            if (FramesRemaining == 0)
+            #pragma warning(disable: 4820)
+            const auto ScaleFrames = [&, OldActualSampleRate](uint32_t value) noexcept -> uint32_t
             {
-                _AudioChunkDuration = 0.;
+                const uint64_t ScaledValue = (((uint64_t) value * _ActualSampleRate) + (OldActualSampleRate / 2)) / OldActualSampleRate;
 
-                return false;
+                return (ScaledValue > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) ScaledValue;
+            };
+
+            _FrameIndex = ScaleFrames(_FrameIndex);
+            _FrameCount = ScaleFrames(_FrameCount);
+
+            if (_FadeRange.HasBegin())
+                _FadeRange.SetBegin(ScaleFrames(_FadeRange.Begin()));
+
+            if (_FadeRange.HasEnd())
+                _FadeRange.SetEnd(ScaleFrames(_FadeRange.End()));
+        }
+
+        audioChunk.set_srate(_ActualSampleRate);
+        audioChunk.set_channels(ChannelCount);
+        audioChunk.set_sample_count(FramesDone);
+
+        Success = true;
+    }
+
+    // Scale the samples if fading was requested.
+    if (Success)
+    {
+        const uint32_t BlockBegin = _FrameIndex;
+        const uint32_t FramesDone = (uint32_t) audioChunk.get_sample_count();
+        const uint64_t BlockEnd64 = (uint64_t) BlockBegin + FramesDone;
+        const uint32_t BlockEnd   = (BlockEnd64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) BlockEnd64;
+
+        _FrameIndex = BlockEnd;
+
+        if (_FadeRange.IsSet() && (_FadeRange.Size() != 0) && (BlockEnd >= _FadeRange.Begin()))
+        {
+            const uint32_t ChannelCount = audioChunk.get_channel_count();
+
+            for (size_t i = std::max(_FadeRange.Begin(), BlockBegin), j = std::min(BlockEnd, _FadeRange.End()); i < j; ++i)
+            {
+                audio_sample * Samples = audioChunk.get_data() + ((i - BlockBegin) * ChannelCount);
+
+                const audio_sample Scale = (audio_sample) (_FadeRange.End() - i) / (audio_sample) _FadeRange.Size();
+
+                for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
+                    Samples[Channel] *= Scale;
+            }
+
+            if (BlockEnd > _FadeRange.End())
+            {
+                uint32_t FramesRemaining = 0;
+
+                if (_FadeRange.End() > BlockBegin)
+                    FramesRemaining = _FadeRange.End() - BlockBegin;
+
+                audioChunk.set_sample_count(FramesRemaining);
+
+                _IsEndOfContainer = true;
+
+                if (FramesRemaining == 0)
+                    return false;
             }
         }
     }
 
     _AudioChunkDuration = audioChunk.get_duration();
 
-    return true;
+    return Success;
 }
 
 /// <summary>
 /// Seeks to the specified time offset. Before seeking or other decoding calls, decoding must be initialized with decode_initialize() call.
 /// </summary>
-void input_decoder_t::decode_seek(double timeInSeconds, abort_callback & abortHandler)
+void input_decoder_t::decode_seek(double timeInSeconds, abort_callback &)
 {
-    abortHandler.check();
+    _FrameIndex = (uint32_t) (timeInSeconds * _ActualSampleRate);
 
-    if (!std::isfinite(timeInSeconds) || (timeInSeconds < 0.))
-        timeInSeconds = 0.;
-
-    _IsFirstBlock     = true;
+    _IsFirstBlock = true;
     _IsEndOfContainer = false;
 
-    const uint64_t MaxFrameIndex64 = std::numeric_limits<uint32_t>::max();
+    uint32_t Time = (uint32_t) (timeInSeconds * 1'000.);
 
-    const double LogicalFramePosition = timeInSeconds * _ActualSampleRate;
+    if ((_LoopType >= LoopType::LoopWhenDetectedAndFade) && _LoopRange.IsSet() && (_LoopRange.Size() != 0) && (Time >= _LoopRange.End()))
+        Time = _LoopRange.Begin() + ((Time - _LoopRange.Begin()) % _LoopRange.Size());
 
-    _FrameIndex = (uint32_t) std::min(LogicalFramePosition, (double) MaxFrameIndex64);
+    const uint64_t FrameIndex64 = (((uint64_t) Time * _ActualSampleRate) + 500) / 1'000;
+    const uint32_t FrameIndex   = (FrameIndex64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) FrameIndex64;
 
-    if ((_LoopType != LoopType::LoopWhenDetectedForever) && (_LoopType != LoopType::RepeatForever) && (_FrameCount != 0U) && (LogicalFramePosition >= _FrameCount))
+    if ((_FrameCount != 0U) && (FrameIndex >= _FrameCount))
     {
         _IsEndOfContainer = true;
 
         return;
     }
-
-    const double TimePosition = timeInSeconds * 1'000.;
-    const uint64_t MaxTime64 = std::numeric_limits<uint32_t>::max();
-
-    uint64_t Time = (uint64_t) std::min(TimePosition, (double) MaxTime64);
-
-    if ((_LoopType >= LoopType::LoopWhenDetectedAndFade) && _LoopRange.IsSet() && (_LoopRange.Size() != 0) && (Time >= _LoopRange.End()))
-    {
-        Time = _LoopRange.Begin() + ((Time - _LoopRange.Begin()) % _LoopRange.Size());
-    }
-
-    const uint64_t FrameIndex64 = ((Time * _ActualSampleRate) + 500) / 1'000;
-    const uint32_t FrameIndex = (uint32_t) std::min(FrameIndex64, MaxFrameIndex64);
 
     if (_Player)
         _Player->Seek(FrameIndex);
@@ -801,6 +841,8 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
 
             if ((_PlayerType >= PlayerType::Min) && (_PlayerType <= PlayerType::Max))
                 Value = PlayerTypeNames[(size_t) _PlayerType];
+            else
+                Value = "VSTi";
 
             fileInfo.info_set(InfoMIDIPlayer, Value);
         }
@@ -809,21 +851,20 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
         {
             std::string Value;
 
-            #pragma warning(disable: 4061)
+            #pragma warning(disable: 4062) // enumerator x in switch of y is not explicitly handled by a case label
+
             switch (_PlayerType)
             {
                 case PlayerType::ADL:
                 {
                     const auto TargetId = (int) CfgADLEmulator;
 
-                    const auto Match = std::ranges::find_if(_ADLEmulators, [TargetId](const emulator_t & em)
+                    auto Match = std::ranges::find_if(_ADLEmulators, [TargetId](const emulator_t & em)
                     {
                         return em.Id == TargetId;
                     });
 
-                    if (Match != _ADLEmulators.end())
-                        Value = msc::WideToUTF8(Match->Name);
-
+                    Value = (Match != _ADLEmulators.end()) ? msc::WideToUTF8(Match->Name).c_str() : "";
                     break;
                 }
 
@@ -831,30 +872,26 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
                 {
                     const auto TargetId = (int) CfgOPNEmulator;
 
-                    const auto Match = std::ranges::find_if(_OPNEmulators, [TargetId](const emulator_t & em)
+                    auto Match = std::ranges::find_if(_OPNEmulators, [TargetId](const emulator_t & em)
                     {
                         return em.Id == TargetId;
                     });
 
-                    if (Match != _OPNEmulators.end())
-                        Value = msc::WideToUTF8(Match->Name);
-
+                    Value = (Match != _OPNEmulators.end()) ? msc::WideToUTF8(Match->Name).c_str() : "";
                     break;
                 }
 
                 case PlayerType::NukedOPL3:
                 {
                     const auto SynthId = (uint32_t) CfgNukeSynthesizer;
-                    const auto BankId = (uint32_t) CfgNukeBank;
+                    const auto BankId  = (uint32_t) CfgNukeBank;
 
-                    const auto Match = std::ranges::find_if(_NukedPresets, [SynthId, BankId](const NukedPreset & np)
+                    auto Match = std::ranges::find_if(_NukedPresets, [SynthId, BankId](const NukedPreset & np)
                     {
                         return (np.SynthId == SynthId) && (np.BankId == BankId);
                     });
 
-                    if (Match != _NukedPresets.end())
-                        Value = Match->Name;
-
+                    Value = (Match != _NukedPresets.end()) ? Match->Name.c_str() : "";
                     break;
                 }
 
@@ -864,18 +901,16 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
                     Value = !_IsPlayerTypeOverriden ? CfgPlugInName.get().c_str() : _PlugInName.c_str();
                     break;
                 }
+            };
 
-                default:
-                    break;
-            }
-            #pragma warning(default: 4061)
+            #pragma warning(default: 4062)
 
             fileInfo.info_set(InfoMIDIPlayerExt, Value.c_str());
         }
 
         // Set the "extra_percussion_channel" information field.
         {
-            if (_ExtraPercussionChannel != ~0U)
+            if (_ExtraPercussionChannel != ~0L)
                 fileInfo.info_set(InfoMIDIExtraPercusionChannel, pfc::format_int((t_int64) _ExtraPercussionChannel + 1));
         }
 
@@ -885,24 +920,23 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
         timestampDelta = 0.;
     }
 
-    if (_Player && ((_PlayerType == PlayerType::FluidSynth) || (_PlayerType == PlayerType::BASSMIDI)))
+    if ((_PlayerType == PlayerType::FluidSynth) || (_PlayerType == PlayerType::BASSMIDI))
     {
         uint32_t VoiceCount = 0;
 
         if (_PlayerType == PlayerType::FluidSynth)
         {
-            auto Player = (FSPlayer *) _Player.get();
+            auto Player = (FSPlayer *) _Player;
 
             VoiceCount = Player->GetActiveVoiceCount();
         }
         else
+        if (_PlayerType == PlayerType::BASSMIDI)
         {
-            auto Player = (BMPlayer *) _Player.get();
+            auto Player = (BMPlayer *) _Player;
 
             VoiceCount = Player->GetActiveVoiceCount();
         }
-
-        bool VoiceCountChanged = false;
 
         if (VoiceCount != _ActiveVoiceCount)
         {
@@ -910,7 +944,7 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
 
             _ActiveVoiceCount = VoiceCount;
 
-            VoiceCountChanged = true;
+            Success = true;
         }
 
         if (VoiceCount > _PeakVoiceCount)
@@ -919,14 +953,11 @@ bool input_decoder_t::decode_get_dynamic_info(file_info & fileInfo, double & tim
 
             _PeakVoiceCount = VoiceCount;
 
-            VoiceCountChanged = true;
+            Success = true;
         }
 
-        if (VoiceCountChanged)
-        {
-            if (!Success)
-                timestampDelta = _AudioChunkDuration;
-        }
+        if (Success)
+            timestampDelta = _AudioChunkDuration;
     }
 
     return Success;
@@ -949,7 +980,7 @@ void input_decoder_t::InitializeIndexManager()
 /// </summary>
 uint32_t input_decoder_t::GetLength(size_t subSongIndex) noexcept
 {
-    uint64_t TotalTime = _Container.GetDuration(subSongIndex, true);
+    uint32_t TotalTime = _Container.GetDuration(subSongIndex, true);
 
     if (_LoopType == LoopType::NeverLoopAddDecayTime)
         TotalTime += _DecayTime;
@@ -960,12 +991,14 @@ uint32_t input_decoder_t::GetLength(size_t subSongIndex) noexcept
             _LoopRange.SetBegin(0);
 
         if (!_LoopRange.HasEnd())
-            _LoopRange.SetEnd((uint32_t) TotalTime);
+            _LoopRange.SetEnd(TotalTime);
 
-        TotalTime = (uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount) + _FadeTime;
+        const uint64_t Time = (uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount) + _FadeTime;
+
+        TotalTime = (Time > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) Time;
     }
 
-    return (uint32_t) std::min(TotalTime, (uint64_t) std::numeric_limits<uint32_t>::max());
+    return TotalTime;
 }
 
 /// <summary>
@@ -978,37 +1011,42 @@ void input_decoder_t::InitializeFade() noexcept
     switch (_LoopType)
     {
         case LoopType::NeverLoop:
+            break;
+
         case LoopType::NeverLoopAddDecayTime:
-        case LoopType::LoopWhenDetectedForever:
-        case LoopType::RepeatForever:
             break;
 
         case LoopType::LoopWhenDetectedAndFade:
         {
-            if (!_LoopRange.IsSet())
+            if (_LoopRange.IsSet())
             {
-                _FadeRange.Set(_FrameCount, _FrameCount);
-                break;
+                const uint64_t Begin64    = (((uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount)) * _RequestedSampleRate + 500) / 1'000;
+                const uint64_t FadeFrames = (((uint64_t) _FadeTime * _RequestedSampleRate) + 500) / 1'000;
+
+                uint32_t Begin = (Begin64 > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) Begin64;
+                uint32_t End   = ((Begin64 + FadeFrames) > std::numeric_limits<uint32_t>::max()) ? std::numeric_limits<uint32_t>::max() : (uint32_t) (Begin64 + FadeFrames);
+
+                _FadeRange.Set(Begin, End);
             }
-            [[fallthrough]];
+            else
+                _FadeRange.Set(_FrameCount, _FrameCount);
+            break;
         }
 
         case LoopType::RepeatAndFade:
         {
-            const uint64_t BeginTime = (uint64_t) _LoopRange.Begin() + ((uint64_t) _LoopRange.Size() * _LoopCount);
-            const uint64_t EndTime   = BeginTime + _FadeTime;
-
-            const uint64_t Begin64 = (BeginTime * _RequestedSampleRate + 500) / 1'000;
-            const uint64_t End64   = (EndTime   * _RequestedSampleRate + 500) / 1'000;
-
-            const uint64_t MaxFrameIndex64 = std::numeric_limits<uint32_t>::max();
-
-            const uint32_t Begin = (uint32_t) std::min(Begin64, MaxFrameIndex64);
-            const uint32_t End   = (uint32_t) std::min(End64,   MaxFrameIndex64);
+            uint32_t Begin =         (uint32_t) ::MulDiv((int)(_LoopRange.Begin() + (_LoopRange.Size() * _LoopCount)), (int) _RequestedSampleRate, 1'000);
+            uint32_t End   = Begin + (uint32_t) ::MulDiv((int) _FadeTime,                                              (int) _RequestedSampleRate, 1'000);
 
             _FadeRange.Set(Begin, End);
             break;
         }
+
+        case LoopType::LoopWhenDetectedForever:
+            break;
+
+        case LoopType::RepeatForever:
+            break;
     }
 }
 

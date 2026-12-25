@@ -47,13 +47,11 @@ private:
 class critical_section_lock_t
 {
 public:
-    _Acquires_lock_(cs._cs)
     explicit critical_section_lock_t(critical_section_t & cs) noexcept : _cs(cs)
     {
         _cs.Enter();
     }
 
-    _Releases_lock_(_cs._cs)
     ~critical_section_lock_t() noexcept
     {
         _cs.Leave();

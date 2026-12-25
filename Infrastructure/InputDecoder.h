@@ -1,5 +1,5 @@
 
-/** $VER: InputDecoder.h (2026.12.25) **/
+/** $VER: InputDecoder.h (2026.11.28) **/
 
 #pragma once
 
@@ -14,15 +14,12 @@
 
 #include <pfc/synchro.h>
 
-#include <algorithm>
-#include <memory>
 #include <unordered_set>
 #include <vector>
 
 #include "Configuration.h"
 #include "CLAPHost.h"
 #include "FileHasher.h"
-#include "Players/Player.h"
 #include "Preset.h"
 #include "MIDISysExDumps.h"
 #include "Soundfont.h"
@@ -197,7 +194,7 @@ private:
     bool _DetectRecomposerLoops;
 
     // Player Properties
-    std::unique_ptr<player_t> _Player;
+    player_t * _Player;
 
     PlayerType _PlayerType;
     bool _IsPlayerTypeOverriden = false;

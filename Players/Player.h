@@ -1,5 +1,5 @@
 
-/** $VER: Player.h (2026.12.25) P. Stuer **/
+/** $VER: Player.h (2026.11.28) P. Stuer **/
 
 #pragma once
 
@@ -20,12 +20,6 @@ class player_t
 {
 public:
     player_t() = default;
-
-    player_t(const player_t &) = delete;
-    player_t(player_t &&) = delete;
-
-    player_t & operator=(const player_t &) = delete;
-    player_t & operator=(player_t &&) = delete;
 
     virtual ~player_t() = default;
 
@@ -104,17 +98,11 @@ private:
 
     uint32_t _FrameIndex            = 0;    // Current frame in the sample stream
     uint32_t _FrameCount            = 0;    // Number of frames in the sample stream
-
-    std::vector<audio_sample> _PendingAudio;
-
-    uint32_t _PendingFrameOffset    = 0;    // First unconsumed frame in the pending rendering block.
-    uint32_t _PendingFrameCount     = 0;    // Valid frames in the pending rendering block.
-
     uint32_t _FramesRemaining       = 0;    // Number of frames that still need to be rendered before the audio chunk is complete (in case the block size of the player is smaller than the audio chunk size).
 
     uint32_t _FrameIndexLoopBegin   = 0;    // Frame index in the sample stream of the start of the loop
 
-    uint64_t _ChannelsMaskVersion   = 0;    // Version number of the channel configuration
+    uint64_t _ChannelsMaskVersion   = 0;  // Version number of the channel configuration
     uint16_t _ChannelsMask[128] { };
 
 #ifdef HAVE_FOO_VIS_MIDI
