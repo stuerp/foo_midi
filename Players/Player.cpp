@@ -291,47 +291,47 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
 //  wchar_t Line[256]; ::swprintf_s(Line, _countof(Line), L"Event: %6d/%6d | Sample: %8d/%8d | Chunk: %6d, Rem: %8d\n", (int) _MessageIndex, (int) _Messages.size(), (int) _Time, (int) _TotalTime, (int) size, (int) _TimeRemaining); ::OutputDebugStringW(Line);
 #endif
 
-    const uint32_t BlockSize    = GetBlockSize();
-    const uint32_t ChannelCount = GetAudioChannelCount();
+    const uint32_t FramesPerBlock = GetBlockSize();
+    const uint32_t ChannelCount   = GetAudioChannelCount();
 
     uint32_t FrameIndex = 0;
     uint32_t BlockToDo = 0;
 
     while ((FrameIndex < frameCount) && (_FramesRemaining != 0))
     {
-        uint32_t Remainder = _FramesRemaining;
+        uint32_t FramesRemaining = _FramesRemaining;
 
-        if (Remainder > frameCount - FrameIndex)
-            Remainder = frameCount - FrameIndex;
+        if (FramesRemaining > frameCount - FrameIndex)
+            FramesRemaining = frameCount - FrameIndex;
 
-        if ((BlockSize != 0) && (Remainder > BlockSize))
-            Remainder = BlockSize;
+        if ((FramesPerBlock != 0) && (FramesRemaining > FramesPerBlock))
+            FramesRemaining = FramesPerBlock;
 
-        if (Remainder < BlockSize)
+        if (FramesRemaining < FramesPerBlock)
         {
             _FramesRemaining = 0;
-            BlockToDo = Remainder;
+            BlockToDo = FramesRemaining;
             break;
         }
 
         {
-            Render(frameData + (FrameIndex * ChannelCount), Remainder);
+            Render(frameData + (FrameIndex * ChannelCount), FramesRemaining);
 
-            FrameIndex += Remainder;
-            _FrameIndex += Remainder;
+            FrameIndex += FramesRemaining;
+            _FrameIndex += FramesRemaining;
         }
 
-        _FramesRemaining -= Remainder;
+        _FramesRemaining -= FramesRemaining;
     }
 
     while (FrameIndex < frameCount)
     {
-        uint32_t Remainder = _FrameCount - _FrameIndex;
+        uint32_t FramesRemaining = _FrameCount - _FrameIndex;
 
-        if (Remainder > frameCount - FrameIndex)
-            Remainder = frameCount - FrameIndex;
+        if (FramesRemaining > frameCount - FrameIndex)
+            FramesRemaining = frameCount - FrameIndex;
 
-        const uint32_t NewFrameIndex = _FrameIndex + Remainder;
+        const uint32_t NewFrameIndex = _FrameIndex + FramesRemaining;
 
         {
             // Determine how many messages to process to reach the new position in the sample stream.
@@ -362,7 +362,7 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
                             ToDo = (int64_t) (frameCount - FrameIndex);
                         }
 
-                        if ((ToDo > 0) && (BlockSize == 0))
+                        if ((ToDo > 0) && (FramesPerBlock == 0))
                         {
                             Render(frameData + (FrameIndex * ChannelCount), (uint32_t) ToDo);
 
@@ -378,20 +378,20 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
                         }
                     }
 
-                    if (BlockSize == 0)
+                    if (FramesPerBlock == 0)
                         SendEventFiltered(m.Data);
                     else
                     {
                         BlockToDo += (uint32_t) ToDo;
 
-                        while (BlockToDo >= BlockSize)
+                        while (BlockToDo >= FramesPerBlock)
                         {
-                            Render(frameData + (FrameIndex * ChannelCount), BlockSize);
+                            Render(frameData + (FrameIndex * ChannelCount), FramesPerBlock);
 
-                            FrameIndex += BlockSize;
-                            _FrameIndex += BlockSize;
+                            FrameIndex += FramesPerBlock;
+                            _FrameIndex += FramesPerBlock;
 
-                            BlockToDo -= BlockSize;
+                            BlockToDo -= FramesPerBlock;
                         }
 
                         SendEventFiltered(m.Data, BlockToDo);
@@ -402,34 +402,34 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
 
         if (FrameIndex < frameCount)
         {
-            Remainder = ((_MessageIndex < _Messages.size()) ? _Messages[_MessageIndex].Time : _FrameCount) - _FrameIndex;
+            FramesRemaining = ((_MessageIndex < _Messages.size()) ? _Messages[_MessageIndex].Time : _FrameCount) - _FrameIndex;
 
-            if (BlockSize != 0)
-                BlockToDo = Remainder;
+            if (FramesPerBlock != 0)
+                BlockToDo = FramesRemaining;
 
             {
-                if (Remainder > frameCount - FrameIndex)
-                    Remainder = frameCount - FrameIndex;
+                if (FramesRemaining > frameCount - FrameIndex)
+                    FramesRemaining = frameCount - FrameIndex;
 
-                if ((BlockSize != 0) && (Remainder > BlockSize))
-                    Remainder = BlockSize;
+                if ((FramesPerBlock != 0) && (FramesRemaining > FramesPerBlock))
+                    FramesRemaining = FramesPerBlock;
             }
 
-            if (Remainder >= BlockSize)
+            if (FramesRemaining >= FramesPerBlock)
             {
                 {
-                    Render(frameData + (FrameIndex * ChannelCount), Remainder);
+                    Render(frameData + (FrameIndex * ChannelCount), FramesRemaining);
 
-                    FrameIndex += Remainder;
-                    _FrameIndex += Remainder;
+                    FrameIndex += FramesRemaining;
+                    _FrameIndex += FramesRemaining;
                 }
 
-                if (BlockSize != 0)
-                    BlockToDo -= Remainder;
+                if (FramesPerBlock != 0)
+                    BlockToDo -= FramesRemaining;
             }
         }
 
-        if (BlockSize == 0)
+        if (FramesPerBlock == 0)
             _FrameIndex = NewFrameIndex;
 
         // Have we reached the end of the song?
@@ -438,7 +438,7 @@ uint32_t player_t::Play(audio_sample * frameData, uint32_t frameCount)
             // Process any remaining messages.
             for (; _MessageIndex < _Messages.size(); ++_MessageIndex)
             {
-                if (BlockSize == 0)
+                if (FramesPerBlock == 0)
                     SendEventFiltered(_Messages[_MessageIndex].Data);
                 else
                     SendEventFiltered(_Messages[_MessageIndex].Data, BlockToDo);
@@ -583,16 +583,16 @@ void player_t::Seek(uint32_t newFrameIndex)
 
             for (const midi::message_t & m : FillerMessages)
             {
-                if (m.Data != 0)
-                {
-                    if (IsTimestampSet && (m.Time != LastTimestamp))
-                        Render(FrameData.data(), FrameCount); // Flush events
+                if (m.Data == 0)
+                    continue;
 
-                    LastTimestamp = m.Time;
-                    IsTimestampSet = true;
+                if (IsTimestampSet && (m.Time != LastTimestamp))
+                    Render(FrameData.data(), FrameCount); // Flush events
 
-                    SendEventFiltered(m.Data);
-                }
+                LastTimestamp = m.Time;
+                IsTimestampSet = true;
+
+                SendEventFiltered(m.Data);
             }
 
             Render(FrameData.data(), FrameCount); // Flush events
@@ -613,21 +613,21 @@ void player_t::Seek(uint32_t newFrameIndex)
 
             for (const midi::message_t & m : FillerMessages)
             {
-                if (m.Data != 0)
+                if (m.Data == 0)
+                    continue;
+
+                SendEventFiltered(m.Data, JunkSize);
+
+                if (IsTimestampSet && (m.Time != LastTimestamp))
+                    JunkSize += 16;
+
+                LastTimestamp = m.Time;
+                IsTimestampSet = true;
+
+                if (JunkSize >= FrameCount)
                 {
-                    SendEventFiltered(m.Data, JunkSize);
-
-                    if (IsTimestampSet && (m.Time != LastTimestamp))
-                        JunkSize += 16;
-
-                    LastTimestamp = m.Time;
-                    IsTimestampSet = true;
-
-                    if (JunkSize >= FrameCount)
-                    {
-                        Render(FrameData.data(), FrameCount); // Flush events
-                        JunkSize -= FrameCount;
-                    }
+                    Render(FrameData.data(), FrameCount); // Flush events
+                    JunkSize -= FrameCount;
                 }
             }
 

@@ -1,5 +1,5 @@
 
-/** $VER: Player.h (2026.11.28) P. Stuer **/
+/** $VER: Player.h (2026.12.25) P. Stuer **/
 
 #pragma once
 
@@ -20,6 +20,12 @@ class player_t
 {
 public:
     player_t() = default;
+
+    player_t(const player_t &) = delete;
+    player_t(player_t &&) = delete;
+
+    player_t & operator=(const player_t &) = delete;
+    player_t & operator=(player_t &&) = delete;
 
     virtual ~player_t() = default;
 
