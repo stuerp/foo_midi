@@ -97,8 +97,6 @@ protected:
     }
 
 private:
-    static bool IsSMF  (bytes_t const & data) noexcept;
-    static bool IsRMI  (bytes_t const & data) noexcept;
     static bool IsHMP  (bytes_t const & data) noexcept;
     static bool IsHMI  (bytes_t const & data) noexcept;
     static bool IsXMI  (bytes_t const & data) noexcept;
@@ -115,8 +113,6 @@ private:
 #endif
     static bool IsSYX  (bytes_t const & data) noexcept;
 
-    static bool ProcessSMF  (bytes_t const & data, container_t & container);
-    static bool ProcessRMI  (bytes_t const & data, container_t & container);
     static bool ProcessXMI  (bytes_t const & data, container_t & container);
     static bool ProcessMUS  (bytes_t const & data, container_t & container);
     static bool ProcessMDS  (bytes_t const & data, container_t & container);
@@ -130,8 +126,6 @@ private:
     static bool ProcessTST(bytes_t const & data, container_t & container);
 #endif
     static bool ProcessSYX(bytes_t const & data, container_t & container);
-
-    static bool ProcessSMFTrack(iterator_t & it, iterator_t end, container_t & container);
 
     static bool ReadStream(bytes_t const & data, iff_stream_t & stream);
     static bool ReadChunk(iterator_t & it, iterator_t end, iff_chunk_t & chunk, bool isFirstChunk);

@@ -7,6 +7,8 @@
 #include "Encoding.h"
 #include "Exception.h"
 
+#include "SMFProcessor.h"
+
 #undef WINAPI
 
 #ifdef _DEBUG
@@ -648,7 +650,7 @@ bool processor_t::ProcessNode(iterator_t & head, iterator_t tail, iterator_t & d
                     {
                         UnpackedData = Node.Unpack(Data);
 
-                        ProcessSMF(UnpackedData, container);
+                        smf::processor_t::Process(UnpackedData, container);
                     }
                     break;
                 }

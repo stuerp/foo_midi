@@ -1,15 +1,14 @@
 
-/** $VER: MIDIProcessorRMI.cpp (2026.12.26) **/
+/** $VER: RMIProcessor.cpp (2026.12.26) **/
 
 #include "pch.h"
 
-#include "MIDIProcessor.h"
-#include "Encoding.h"
-#include "Exception.h"
+#include "RMIProcessor.h"
+#include "SMFProcessor.h"
 
 #include <map>
 
-namespace midi
+namespace rmi
 {
 
 // Bank-offset logic
@@ -90,13 +89,13 @@ bool processor_t::IsRMI(bytes_t const & data) noexcept
 
     bytes_t Data(data.begin() + 20, data.begin() + 20 + 18);
 
-    return IsSMF(Data);
+    return smf::processor_t::IsSMF(Data);
 }
 
 /// <summary>
 /// Processes the data as an RIFF file and returns an intialized container.
 /// </summary>
-bool processor_t::ProcessRMI(bytes_t const & data, container_t & container)
+bool processor_t::Process(bytes_t const & data, container_t & container)
 {
     container.FileFormat = FileFormat::RMI;
 
@@ -145,7 +144,7 @@ bool processor_t::ProcessRMI(bytes_t const & data, container_t & container)
 
             bytes_t Data(it + 8, it + 8 + ChunkSize);
 
-            if (!ProcessSMF(Data, container))
+            if (!smf::processor_t::Process(Data, container))
                 return false;
 
             HasDataChunk = true;

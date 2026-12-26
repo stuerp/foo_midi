@@ -1,9 +1,9 @@
 
-/** $VER: MIDIProcessorSMF.cpp (2026.05.19) Standard MIDI File **/
+/** $VER: SMFProcessor.cpp (2026.12.26) Standard MIDI File **/
 
 #include "pch.h"
 
-#include "MIDIProcessor.h"
+#include "SMFProcessor.h"
 
 #include "MIDI.h"
 #include "MIDIContainer.h"
@@ -12,7 +12,7 @@
 
 #include <Encoding.h>
 
-namespace midi
+namespace smf
 {
 
 /// <summary>
@@ -51,7 +51,7 @@ bool processor_t::IsSMF(bytes_t const & data) noexcept
 /// <summary>
 /// Processes the data as an SMF file and returns an intialized container.
 /// </summary>
-bool processor_t::ProcessSMF(bytes_t const & data, container_t & container)
+bool processor_t::Process(bytes_t const & data, container_t & container)
 {
     container.FileFormat = FileFormat::SMF;
 
@@ -76,8 +76,22 @@ bool processor_t::ProcessSMF(bytes_t const & data, container_t & container)
 
     const uint32_t TimeDivision = (uint32_t) ((data[12] << 8) | data[13]);
 
-    if (TimeDivision == 0)
-        throw midi::exception("Invalid time division");
+    if ((TimeDivision & 0x8000) == 0)
+    {
+        if (TimeDivision == 0)
+            throw midi::exception("Invalid PPQN time division");
+    }
+    else
+    {
+        const uint8_t Frames = (uint8_t) (TimeDivision >> 8);
+        const uint8_t Ticks = (uint8_t) TimeDivision;
+
+        if ((Frames != 0xE8) && (Frames != 0xE7) && (Frames != 0xE3) && (Frames != 0xE2))
+            throw midi::exception("Invalid SMPTE frame rate");
+
+        if (Ticks == 0)
+            throw midi::exception("Invalid SMPTE ticks per frame");
+    }
 
     container.Initialize(Format, TimeDivision);
 
@@ -85,34 +99,34 @@ bool processor_t::ProcessSMF(bytes_t const & data, container_t & container)
 
     auto Data = data.begin() + 14;
 
-    for (size_t i = 0; i < TrackCount; ++i)
+    size_t TracksProcessed = 0;
+
+    while (TracksProcessed < TrackCount)
     {
         if (Tail - Data < 8)
             throw midi::exception("Insufficient SMF data");
 
-        const ptrdiff_t ChunkSize = (ptrdiff_t)((Data[4] << 24) | (Data[5] << 16) | (Data[6] << 8) | Data[7]);
+        const uint32_t ChunkSize = ((uint32_t) Data[4] << 24) | ((uint32_t) Data[5] << 16) | ((uint32_t) Data[6] << 8) | (uint32_t) Data[7];
 
-        if (Tail - Data < (ptrdiff_t) (8 + ChunkSize))
+        if ((size_t) (Tail - Data - 8) < ChunkSize)
             throw midi::exception("Insufficient SMF data");
 
-        if (::memcmp(&Data[0], "MTrk", 4) == 0)
+        const bool IsTrack = (::memcmp(&Data[0], "MTrk", 4) == 0);
+
+        Data += 8;
+
+        const auto ChunkTail = Data + ChunkSize;
+
+        // Only process track chunks in the stream.
+        if (IsTrack)
         {
-            Data += 8;
-
-            const auto ChunkTail = Data + ChunkSize;
-
-            if (!ProcessSMFTrack(Data, ChunkTail, container))
+            if (!ProcessTrack(Data, ChunkTail, container))
                 return false;
 
-            Data = ChunkTail; // In case not all track data gets used.
+            ++TracksProcessed;
         }
-        // Skip unknown chunks in the stream.
-        else
-        {
-            Data += (ptrdiff_t) (8 + ChunkSize);
 
-            continue;
-        }
+        Data = ChunkTail; // In case not all track data gets used.
     }
 
     return true;
@@ -121,7 +135,7 @@ bool processor_t::ProcessSMF(bytes_t const & data, container_t & container)
 /// <summary>
 /// Processes an SMF track.
 /// </summary>
-bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_t & container)
+bool processor_t::ProcessTrack(iterator_t & data, iterator_t tail, container_t & container)
 {
     track_t Track;
 
@@ -144,13 +158,16 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
 
         int DeltaTime = DecodeVariableLengthQuantity(data, tail);
 
+        if (DeltaTime < 0)
+            throw midi::exception("Invalid delta time");
+
         if (data == tail)
             throw midi::exception("Insufficient SMF data");
 
-        if (DeltaTime < 0)
-            DeltaTime = -DeltaTime; // "Encountered negative delta: " << delta << "; flipping sign."
+        if ((uint32_t) DeltaTime > UINT32_MAX - CurrentTime)
+            throw midi::exception("SMF timestamp overflow");
 
-        CurrentTime += DeltaTime;
+        CurrentTime += (uint32_t) DeltaTime;
 
         uint8_t StatusCode = *data++;
         uint32_t BytesRead = 0;
@@ -194,6 +211,9 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
 
                 Temp.resize(3);
 
+                if ((*data & 0x80) != 0)
+                    throw midi::exception("Invalid MIDI data byte");
+
                 Temp[BytesRead++] = *data++;
             }
 
@@ -207,6 +227,9 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
                 {
                     if (data == tail)
                         throw midi::exception("Insufficient SMF data");
+
+                    if ((*data & 0x80) != 0)
+                        throw midi::exception("Invalid MIDI data byte");
 
                     Temp[BytesRead++] = *data++;
                 }
@@ -233,6 +256,9 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
             // Is it a SysEx message?
             if (StatusCode == StatusCode::SysEx)
             {
+                // Cancel the running status.
+                RunningStatus = 0xFF;
+
                 // Flush any pending SysEx.
                 if (SysExSize > 0)
                 {
@@ -248,23 +274,31 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
                 if (Size > tail - data)
                     throw midi::exception("Insufficient data for System Exclusive event");
 
+                if ((uint64_t) Size + 1 > UINT32_MAX)
+                    throw midi::exception("SysEx too large");
+
+                Temp.resize((size_t) Size + 1);
+
+                Temp[0] = StatusCode::SysEx;
+
+                std::copy(data, data + Size, Temp.begin() + 1);
+                data += Size;
+
+                SysExSize = (uint32_t) Size + 1;
+                SysExTime = CurrentTime;
+
+                // Flush immediately if the SysEx message is complete.
+                if ((Size > 0) && (Temp[SysExSize - 1] == StatusCode::SysExEnd))
                 {
-                    Temp.resize((size_t) (Size + 1));
-
-                    Temp[0] = StatusCode::SysEx;
-
-                    std::copy(data, data + Size, Temp.begin() + 1);
-                    data += Size;
-
-                    SysExSize = (uint32_t) (Size + 1);
-                    SysExTime = CurrentTime;
+                    Track.AddEvent(event_t(SysExTime, event_t::Extended, 0, Temp.data(), SysExSize));
+                    SysExSize = 0;
                 }
             }
             else
             if (StatusCode == StatusCode::SysExEnd)
             {
-                if (SysExSize == 0)
-                    throw midi::exception("Invalid System Exclusive End event");
+                // Cancel the running status.
+                RunningStatus = 0xFF;
 
                 // Add the SysEx continuation to the current SysEx message
                 const int Size = DecodeVariableLengthQuantity(data, tail);
@@ -275,13 +309,37 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
                 if (Size > tail - data)
                     throw midi::exception("Insufficient data for System Exclusive event continuation");
 
+                if (SysExSize > 0)
                 {
-                    Temp.resize((size_t) SysExSize + Size);
+                    // Append the continuation to the pending SysEx.
+                    if ((uint64_t) SysExSize + (uint64_t) Size > UINT32_MAX)
+                        throw midi::exception("SysEx too large");
+
+                    Temp.resize((size_t) SysExSize + (size_t) Size);
 
                     std::copy(data, data + Size, Temp.begin() + (ptrdiff_t) SysExSize);
                     data += Size;
 
-                    SysExSize += Size;
+                    SysExSize += (uint32_t) Size;
+
+                    // Flush when the SysEx message is complete.
+                    if ((Size > 0) && (Temp[SysExSize - 1] == StatusCode::SysExEnd))
+                    {
+                        Track.AddEvent(event_t(SysExTime, event_t::Extended, 0, Temp.data(), SysExSize));
+                        SysExSize = 0;
+                    }
+                }
+                else
+                {
+                    // Standalone escaped F7 event.
+                    Temp.resize((size_t) Size + 1);
+
+                    Temp[0] = StatusCode::SysExEnd;
+
+                    std::copy(data, data + Size, Temp.begin() + 1);
+                    data += Size;
+
+                    Track.AddEvent(event_t(CurrentTime, event_t::Extended, 0, Temp.data(), (size_t) Size + 1));
                 }
             }
             else
@@ -325,6 +383,9 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
                     }
                 }
 
+                if ((MetaDataType == MetaDataType::EndOfTrack) && (Size != 0))
+                    throw midi::exception("Invalid End of Track event");
+
                 {
                     Temp.resize((size_t)(Size + 2));
 
@@ -340,7 +401,8 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
                         Track.AddEventToStart(event_t(0, event_t::Extended, 0, Temp.data(), (size_t) (Size + 2)));
                 }
 
-                if (MetaDataType == MetaDataType::EndOfTrack) // Mandatory, Marks the end of the track.
+                // Mandatory, Marks the end of the track.
+                if (MetaDataType == MetaDataType::EndOfTrack)
                 {
                     FoundEndOfTrack = true;
                     break;
@@ -358,6 +420,14 @@ bool processor_t::ProcessSMFTrack(iterator_t & data, iterator_t tail, container_
             else
                 throw midi::exception("Invalid status code");
         }
+    }
+
+    // Flush a pending SysEx.
+    if (SysExSize > 0)
+    {
+        Track.AddEvent(event_t(SysExTime, event_t::Extended, 0, Temp.data(), SysExSize));
+
+        SysExSize = 0;
     }
 
     if (!FoundEndOfTrack)

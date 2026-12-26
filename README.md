@@ -38,7 +38,7 @@ You can find the user guide [here](docs/README.md).
 To build the code you need:
 
 - [Microsoft Visual Studio 2026 Community Edition](https://visualstudio.microsoft.com/downloads/) or later
-- [foobar2000 SDK](https://www.foobar2000.org/SDK) 2026-09-17
+- [foobar2000 SDK](https://www.foobar2000.org/SDK) 2026-12-03
 - [Windows Template Library (WTL)](https://github.com/Win32-WTL/WTL) 10.0.10320
 
 The following libraries are included in the code:

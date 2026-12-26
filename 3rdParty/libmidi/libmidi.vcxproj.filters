@@ -49,6 +49,8 @@
     <ClInclude Include="src\HMPProcessor.h" />
     <ClInclude Include="src\HMIProcessor.h" />
     <ClInclude Include="src\RCPProcessor.h" />
+    <ClInclude Include="src\RMIProcessor.h" />
+    <ClInclude Include="src\SMFProcessor.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />

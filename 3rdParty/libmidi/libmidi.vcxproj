@@ -30,6 +30,7 @@
     <ClCompile Include="src\HMIProcessor.cpp" />
     <ClCompile Include="src\libmidi.cpp" />
     <ClCompile Include="src\MIDI2.cpp" />
+    <ClInclude Include="src\RMIProcessor.h" />
     <ClInclude Include="src\HMIProcessor.h" />
     <ClInclude Include="src\HMPProcessor.h" />
     <ClInclude Include="src\MIDI2.h" />
@@ -95,6 +96,7 @@
     <ClInclude Include="src\RCPProcessor.h" />
     <ClInclude Include="src\RCP.h" />
     <ClInclude Include="src\SMAF\MMF.h" />
+    <ClInclude Include="src\SMFProcessor.h" />
     <ClInclude Include="src\SysEx.h" />
     <ClInclude Include="src\Tables.h" />
   </ItemGroup>

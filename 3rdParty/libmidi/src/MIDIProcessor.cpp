@@ -1,5 +1,5 @@
 
-/** $VER: MIDIProcessor.cpp (2026.11.21) **/
+/** $VER: MIDIProcessor.cpp (2026.12.26) **/
 
 #include "pch.h"
 
@@ -10,6 +10,8 @@
 #include "HMIProcessor.h"
 #include "HMPProcessor.h"
 #include "RCPProcessor.h"
+#include "RMIProcessor.h"
+#include "SMFProcessor.h"
 
 #include <filesystem>
 
@@ -41,12 +43,12 @@ bool processor_t::Process(bytes_t const & data, const wchar_t * filePath, contai
             FileExtension = FileExtension.substr(1);
     }
 
-    if (IsSMF(data))
-        return ProcessSMF(data, container);
+    if (smf::processor_t::IsSMF(data))
+        return smf::processor_t::Process(data, container);
 
     // .RMI
-    if (IsRMI(data))
-        return ProcessRMI(data, container);
+    if (rmi::processor_t::IsRMI(data))
+        return rmi::processor_t::Process(data, container);
 
     // .XMI, .XFM
     if (IsXMI(data))
@@ -152,21 +154,22 @@ bool processor_t::ProcessSYX(bytes_t const & data, container_t & container)
 /// </summary>
 int32_t processor_t::DecodeVariableLengthQuantity(iterator_t & it, const iterator_t & end) noexcept
 {
-    int32_t Quantity = 0;
+    uint32_t Quantity = 0;
 
-    uint8_t Byte;
-
-    do
+    for (uint32_t i = 0; i < 4; ++i)
     {
         if (it == end)
-            return 0;
+            return -1;
 
-        Byte = *it++;
-        Quantity = (Quantity << 7) + (Byte & 0x7F);
+        const uint8_t Byte = *it++;
+
+        Quantity = (Quantity << 7) | (Byte & 0x7F);
+
+        if ((Byte & 0x80) == 0)
+            return (int32_t) Quantity;
     }
-    while (Byte & 0x80);
 
-    return Quantity;
+    return -1;
 }
 
 /// <summary>

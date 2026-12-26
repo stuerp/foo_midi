@@ -6,6 +6,8 @@
 #include "MIDIProcessor.h"
 #include "SysEx.h"
 
+#include "SMFProcessor.h"
+
 namespace midi
 {
 
@@ -49,7 +51,7 @@ bool processor_t::ProcessGMF(bytes_t const & data, container_t & container)
 
     auto it = data.begin() + 7;
 
-    return ProcessSMFTrack(it, data.end(), container);
+    return smf::processor_t::ProcessTrack(it, data.end(), container);
 }
 
 }
