@@ -14,14 +14,15 @@
 class FileTypeRegistrar : public input_file_type
 {
 public:
-    FileTypeRegistrar() noexcept { }
+    FileTypeRegistrar() = default;
 
-    FileTypeRegistrar(const FileTypeRegistrar&) = delete;
-    FileTypeRegistrar(const FileTypeRegistrar&&) = delete;
-    FileTypeRegistrar& operator=(const FileTypeRegistrar&) = delete;
-    FileTypeRegistrar& operator=(FileTypeRegistrar&&) = delete;
+    FileTypeRegistrar(const FileTypeRegistrar &) = delete;
+    FileTypeRegistrar(const FileTypeRegistrar &&) = delete;
 
-    virtual ~FileTypeRegistrar() noexcept { }
+    FileTypeRegistrar & operator=(const FileTypeRegistrar &) = delete;
+    FileTypeRegistrar & operator=(FileTypeRegistrar &&) = delete;
+
+    virtual ~FileTypeRegistrar() = default;
 
 private:
     unsigned int get_count() noexcept override

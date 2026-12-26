@@ -24,24 +24,16 @@ static std::thread * _CacheThread = nullptr;
 
 struct cache_item_t
 {
-    cache_item_t() : IsTemporary(false), _hSoundfont(), _ReferenceCount(), _TimeReleased()
-    {
-    }
-
     fs::path FilePath;
-    bool IsTemporary;
-    HSOUNDFONT _hSoundfont;
-    size_t _ReferenceCount;
-    time_t _TimeReleased;
+    bool IsTemporary = false;
+    HSOUNDFONT _hSoundfont = NULL;
+    size_t _ReferenceCount = 0;
+    time_t _TimeReleased = 0;
 };
 
 struct marker_t
 {
-    marker_t() : IsUsed(false)
-    {
-    }
-
-    bool IsUsed;
+    bool IsUsed = false;
 };
 
 static std::map<std::string, cache_item_t> _CacheItems;

@@ -15,14 +15,15 @@
 class FileHasher : public metadb_index_client
 {
 public:
-    FileHasher() noexcept { };
+    FileHasher() = default;
 
-    FileHasher(const FileHasher&) = delete;
-    FileHasher(const FileHasher&&) = delete;
-    FileHasher& operator=(const FileHasher&) = delete;
-    FileHasher& operator=(FileHasher&&) = delete;
+    FileHasher(const FileHasher &) = delete;
+    FileHasher(const FileHasher &&) = delete;
 
-    virtual ~FileHasher() { };
+    FileHasher& operator=(const FileHasher &) = delete;
+    FileHasher& operator=(FileHasher &&) = delete;
+
+    virtual ~FileHasher() = default;
 
     metadb_index_hash transform(const file_info & fileInfo, const playable_location & location) override;
 };

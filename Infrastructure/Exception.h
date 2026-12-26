@@ -15,7 +15,7 @@ public:
 
     explicit runtime_error(const char * message) : std::runtime_error(message) { }
 
-    virtual ~runtime_error() noexcept { }
+    virtual ~runtime_error() = default;
 };
 
 std::string GetErrorMessage(const std::string & errorMessage, DWORD errorCode, ...);
