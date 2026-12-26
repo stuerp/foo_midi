@@ -1,10 +1,12 @@
 
-/** $VER: CLAPPlayer.h (2026.11.28) P. Stuer - Wrapper for CLAP plugins **/
+/** $VER: CLAPPlayer.h (2026.12.26) P. Stuer - Wrapper for CLAP plugins **/
 
 #pragma once
 
 #include <CppCoreCheck/Warnings.h>
 #pragma warning(disable: 5045 ALL_CPPCORECHECK_WARNINGS)
+
+#include <unordered_set>
 
 #include "Player.h"
 
@@ -45,6 +47,9 @@ private:
     #pragma endregion
 
 private:
+    void DrainOutputEvents();
+
+private:
     std::shared_ptr<CLAP::PlugIn> _PlugIn;
 
     fs::path _FilePath;
@@ -52,6 +57,8 @@ private:
 
     CLAP::InputEvents _InEvents;
     CLAP::OutputEvents _OutEvents;
+
+    std::unordered_set<clap_id> _GestureParams;
 
     void * _OutChannels[2] {};
     clap_audio_buffer_t _AudioOut {};

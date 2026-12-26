@@ -1,5 +1,5 @@
 
-/** $VER: Player.cpp (2026.11.28) **/
+/** $VER: Player.cpp (2026.12.26) **/
 
 #include "pch.h"
 
@@ -22,23 +22,24 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
     if (_IsStarted)
         Shutdown();
 
-    _IsStarted = false;
-    _ErrorMessage.clear();
-    _FileFormat = midi::FileFormat::Unknown;
+    _LoopType   = loopType;
+    _DecayTime  = decayTime;
 
-    _LoopType = loopType;
-    _DecayTime = decayTime;
+    _IsStarted  = false;
+    _FileFormat = midi::FileFormat::Unknown;
+    _SysExMap   = midi::sysex_table_t();
 
     _Messages.clear();
-    _SysExMap = midi::sysex_table_t();
+    _ErrorMessage.clear();
     _PortNumbers.clear();
-    _MessageIndex = 0;
-    _MessageIndexLoopBegin = ~0u;
-    _LoopEndIndex = ~0u;
 
-    _FrameIndex = 0;
-    _FrameCount = 0;
-    _FramesRemaining = 0;
+    _MessageIndex          = 0;
+    _MessageIndexLoopBegin = ~0u;
+    _LoopEndIndex          = ~0u;
+
+    _FrameIndex          = 0;
+    _FrameCount          = 0;
+    _FramesRemaining     = 0;
     _FrameIndexLoopBegin = 0;
 
     // Initialize the event stream.
@@ -59,7 +60,7 @@ bool player_t::Load(const midi::container_t & container, uint32_t subSongIndex, 
         _FileFormat = container.FileFormat;
     }
 
-    int64_t Semitones = CfgSemitones;
+    int64_t Semitones  = CfgSemitones;
     int64_t Microtones = CfgMicrotones;
 
     // Transpose the Note On/Off messages and insert Pitch Bend Change messages if necessary.

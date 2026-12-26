@@ -1,5 +1,5 @@
 
-/** $VER: CLAPPlayer.cpp (2025.11.28) P. Stuer - Wrapper for CLAP plugins **/
+/** $VER: CLAPPlayer.cpp (2026.12.26) P. Stuer - Wrapper for CLAP plugins **/
 
 #include "pch.h"
 
@@ -10,6 +10,8 @@
 #include "Encoding.h"
 #include "Exception.h"
 #include "Log.h"
+
+#pragma warning(disable: 4820) // x bytes padding added after data member
 
 #pragma region player_t
 
@@ -125,6 +127,9 @@ void CLAPPlayer::Render(audio_sample * dstFrames, uint32_t dstCount)
         if (!_PlugIn->Process(Processor))
             return; // throw exception_io_data("CLAP plug-in event processing failed");
 
+        // Drain the plug-in to host events (Gestures, param values/mods, etc.)
+        DrainOutputEvents();
+
         if (_AudioOut.data32 != nullptr)
         {
             const float * _LChannel = (float *) _OutChannels[0];
@@ -150,11 +155,69 @@ void CLAPPlayer::Render(audio_sample * dstFrames, uint32_t dstCount)
     }
     catch (...) { }
 
-    // Clunky in C++ but otherwise the Address Saninitzer goes nuts.
-    for (auto Event : _InEvents.Events)
-        std::free((void *) Event);
+    _InEvents.Clear();
+    _OutEvents.Clear();
+}
 
-    _InEvents.Events.clear();
+/// <summary>
+/// Applies plug-in output events (gestures / param changes) to the host state.
+/// </summary>
+void CLAPPlayer::DrainOutputEvents()
+{
+    for (auto * Header : _OutEvents.Events)
+    {
+        if (Header == nullptr)
+            continue;
+
+        switch (Header->type)
+        {
+            case CLAP_EVENT_PARAM_GESTURE_BEGIN:
+            {
+                const auto * g = (const clap_event_param_gesture_t *) Header;
+
+                _GestureParams.insert(g->param_id);
+                break;
+            }
+
+            case CLAP_EVENT_PARAM_GESTURE_END:
+            {
+                const auto * g = (const clap_event_param_gesture_t *) Header;
+
+                _GestureParams.erase(g->param_id);
+                break;
+            }
+
+            case CLAP_EVENT_PARAM_VALUE:
+            {
+                const auto * v = (const clap_event_param_value_t *) Header;
+
+                const clap_id ParamId = v->param_id;
+                const double Value    = v->value;
+
+                const bool FromGesture = (_GestureParams.find(ParamId) != _GestureParams.end());
+
+                // Keep audio-thread work minimal; update UI / config on the main thread.
+                fb2k::inMainThread([ParamId, Value, FromGesture]()
+                {
+                    Log.AtDebug().Write(STR_COMPONENT_BASENAME " CLAP param %u = %f (%s).", (unsigned) ParamId, Value, FromGesture ? "gesture" : "host/automation");
+
+                    // TODO: mirror into your UI / CfgCLAPConfig / foobar metadb as needed.
+                });
+                break;
+            }
+
+            case CLAP_EVENT_PARAM_MOD:
+            {
+                const auto * m = (const clap_event_param_mod_t *) Header;
+
+                Log.AtTrace().Write(STR_COMPONENT_BASENAME " CLAP param %u mod amount %f.", (unsigned) m->param_id, m->amount);
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
 }
 
 /// <summary>

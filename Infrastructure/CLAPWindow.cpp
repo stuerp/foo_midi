@@ -1,5 +1,5 @@
 
-/** $VER: CLAPWindow.cpp (2026.11.27) P. Stuer **/
+/** $VER: CLAPWindow.cpp (2026.12.26) P. Stuer **/
 
 #include "pch.h"
 
@@ -32,9 +32,12 @@ BOOL Window::OnInitDialog(CWindow w, LPARAM lParam) noexcept
         if (::IsRectEmpty(&_Context._Bounds))
             _Context._Bounds = _MinMaxBounds;
 
+        // _Bounds is stored as a window rect (screen position + size) from OnClose.
         MoveWindow(&_Context._Bounds);
 
-        auto Text = std::wstring(L"CLAP Plug-in ") + msc::UTF8ToWide(_Context._Host->GetPlugInName()).c_str();
+        std::wstring Text = L"CLAP Plug-in ";
+
+        Text += msc::UTF8ToWide(_Context._Host->GetPlugInName());
 
         SetWindowTextW(Text.c_str());
 
@@ -50,7 +53,13 @@ BOOL Window::OnInitDialog(CWindow w, LPARAM lParam) noexcept
     }
     catch (std::exception & e)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to intialize the host window for the CLAP editor: %s", e.what());
+        if (_Context._PlugIn != nullptr)
+            _Context._PlugIn->HideGUI();
+
+        if (_Context._Host != nullptr)
+            _Context._Host->SetEditorWindow(NULL);
+
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to initialize the host window for the CLAP editor: %s", e.what());
 
         return FALSE;
     }
@@ -74,11 +83,12 @@ void Window::OnClose() noexcept
 /// </summary>
 void Window::OnGetMinMaxInfo(LPMINMAXINFO mmi) const noexcept
 {
-    mmi->ptMinTrackSize.x = 64;
-    mmi->ptMinTrackSize.y = 48;
+    // Floor so a tiny preferred size stays usable; do not clamp max to preferred size.
+    const LONG MinWidth  = std::max<LONG>(64, _MinMaxBounds.Width());
+    const LONG MinHeight = std::max<LONG>(48, _MinMaxBounds.Height());
 
-    mmi->ptMaxTrackSize.x = _MinMaxBounds.Width();
-    mmi->ptMaxTrackSize.y = _MinMaxBounds.Height();
+    mmi->ptMinTrackSize.x = MinWidth;
+    mmi->ptMinTrackSize.y = MinHeight;
 }
 
 /// <summary>
@@ -86,7 +96,8 @@ void Window::OnGetMinMaxInfo(LPMINMAXINFO mmi) const noexcept
 /// </summary>
 void Window::OnTimer(UINT_PTR timerId) noexcept
 {
-    _Context._Host->OnTimer(timerId);
+    if (_Context._Host != nullptr)
+        _Context._Host->OnTimer(timerId);
 }
 
 /// <summary>

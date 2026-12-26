@@ -1,5 +1,5 @@
 
-/** $VER: CLAPPlugIn.cpp (2026.11.27) P. Stuer - Implements a CLAP plug-in wrapper **/
+/** $VER: CLAPPlugIn.cpp (2026.12.26) P. Stuer - Implements a CLAP plug-in wrapper **/
 
 #include "pch.h"
 
@@ -15,6 +15,16 @@
 namespace CLAP
 {
 
+namespace
+{
+struct StateReadContext
+{
+    const uint8_t * Data;
+    size_t Size;
+    size_t Pos;
+};
+}
+
 PlugIn::PlugIn(const std::string & id, Host * host, const clap_plugin_t * plugIn) noexcept : _GUI(), _Params(), _TimerSupport(), _IsProcessing(false)
 {
     _Id     = id;
@@ -28,7 +38,7 @@ PlugIn::PlugIn(const std::string & id, Host * host, const clap_plugin_t * plugIn
 bool PlugIn::Initialize()
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("PlugIn::init() must be called from the main thread");
+        throw std::runtime_error("PlugIn::Initialize() must be called from the main thread");
 
     // [main-thread]
     auto Result = _PlugIn->init(_PlugIn);
@@ -53,7 +63,7 @@ bool PlugIn::Initialize()
 void PlugIn::Terminate()
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("PlugIn::destroy() must be called from the main thread");
+        throw std::runtime_error("PlugIn::Terminate() must be called from the main thread");
 
     if (_GUI)
     {
@@ -69,6 +79,14 @@ void PlugIn::Terminate()
 
     if (_PlugIn)
     {
+        // Prefer StopProcessing()/Deactivate() from the owner first. Safety net so destroy() is not called while processing.
+        if (_IsProcessing)
+        {
+            // [audio-thread & active & processing] — teardown path
+            _PlugIn->stop_processing(_PlugIn);
+            _IsProcessing = false;
+        }
+
         // [main-thread & !active]
         _PlugIn->destroy(_PlugIn);
         _PlugIn = nullptr;
@@ -90,10 +108,16 @@ bool PlugIn::Activate(double sampleRate)
         return false;
 
     if (!GetAudioPortsInfo())
+    {
+        _PlugIn->deactivate(_PlugIn);
         return false;
+    }
 
     if (!GetVoiceInfo()) // Must be called after activate().
+    {
+        _PlugIn->deactivate(_PlugIn);
         return false;
+    }
 
     Log.AtInfo().Write(STR_COMPONENT_BASENAME " CLAP player has max. %d voices.", _VoiceInfo.voice_capacity);
 
@@ -109,7 +133,7 @@ bool PlugIn::Activate(double sampleRate)
 void PlugIn::Deactivate() const
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("PlugIn::Dectivate() must be called from the main thread");
+        throw std::runtime_error("PlugIn::Deactivate() must be called from the main thread");
 
     // [main-thread & active]
     _PlugIn->deactivate(_PlugIn);
@@ -241,11 +265,19 @@ bool PlugIn::CreateGUI(bool isFloating)
 
     // [main-thread]
     if (!_GUI->is_api_supported(_PlugIn, CLAP_WINDOW_API_WIN32, isFloating))
+    {
+        _GUI = nullptr;
+
         return false;
+    }
 
     // [main-thread]
     if (!_GUI->create(_PlugIn, CLAP_WINDOW_API_WIN32, isFloating))
+    {
+        _GUI = nullptr;
+
         return false;
+    }
 
     return true;
 }
@@ -256,7 +288,7 @@ bool PlugIn::CreateGUI(bool isFloating)
 void PlugIn::DestroyGUI()
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("PlugIn::CreateGUI() must be called from the main thread");
+        throw std::runtime_error("PlugIn::DestroyGUI() must be called from the main thread");
 
     if (_GUI == nullptr)
         return;
@@ -280,9 +312,12 @@ bool PlugIn::ShowGUI(HWND hWnd)
 
     clap_window_t w = { .api = CLAP_WINDOW_API_WIN32, .win32 = hWnd };
 
-    // [main-thread & !floating]
+    // Embedded GUIs use set_parent; floating GUIs use set_transient.
     if (!_GUI->set_parent(_PlugIn, &w))
-        return false;
+    {
+        if ((_GUI->set_transient == nullptr) || !_GUI->set_transient(_PlugIn, &w))
+            return false;
+    }
 
     // [main-thread]
     if (!_GUI->show(_PlugIn))
@@ -312,7 +347,7 @@ void PlugIn::HideGUI()
 void PlugIn::GetPreferredGUISize(RECT & wr) const
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("PlugIn::ShowGUI() must be called from the main thread");
+        throw std::runtime_error("PlugIn::GetPreferredGUISize() must be called from the main thread");
 
     if (_GUI == nullptr)
         return;
@@ -326,6 +361,8 @@ void PlugIn::GetPreferredGUISize(RECT & wr) const
         Height = 200;
     }
 
+    wr.left   = 0;
+    wr.top    = 0;
     wr.right  = (long) Width;
     wr.bottom = (long) Height;
 }
@@ -355,15 +392,31 @@ bool PlugIn::GetAudioPortsInfo() noexcept
 bool PlugIn::GetVoiceInfo() noexcept
 {
     if (_PlugIn->get_extension == nullptr)
-        return false;
+    {
+        _VoiceInfo = {};
+
+        return true;
+    }
 
     const auto PlugInVoiceInfo = (const clap_plugin_voice_info *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_VOICE_INFO);
 
     if (PlugInVoiceInfo == nullptr)
-        return false;
+    {
+        _VoiceInfo = {};
+
+        Log.AtInfo().Write(STR_COMPONENT_BASENAME " CLAP plug-in has no voice info extension.");
+
+        return true;
+    }
 
     if (!PlugInVoiceInfo->get(_PlugIn, &_VoiceInfo))
-        return false;
+    {
+        _VoiceInfo = {};
+
+        Log.AtWarn().Write(STR_COMPONENT_BASENAME " CLAP plug-in failed to report voice info.");
+
+        return true;
+    }
 
     return true;
 }
@@ -377,11 +430,6 @@ const std::vector<uint8_t> PlugIn::SaveState() const noexcept
         return { };
 
     if (_PlugIn->get_extension == nullptr)
-        return { };
-
-    auto StateContext = (const clap_plugin_state_context_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE_CONTEXT);
-
-    if (StateContext == nullptr)
         return { };
 
     std::vector<uint8_t> State;
@@ -401,7 +449,23 @@ const std::vector<uint8_t> PlugIn::SaveState() const noexcept
         }
     };
 
-    StateContext->save(_PlugIn, &Stream, CLAP_STATE_CONTEXT_FOR_DUPLICATE);
+    auto StateContext = (const clap_plugin_state_context_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE_CONTEXT);
+
+    if (StateContext != nullptr)
+    {
+        if (!StateContext->save(_PlugIn, &Stream, CLAP_STATE_CONTEXT_FOR_DUPLICATE))
+            return { };
+
+        return State;
+    }
+
+    auto StateExt = (const clap_plugin_state_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE);
+
+    if (StateExt == nullptr)
+        return { };
+
+    if (!StateExt->save(_PlugIn, &Stream))
+        return { };
 
     return State;
 }
@@ -417,31 +481,45 @@ void PlugIn::LoadState(const std::vector<uint8_t> & state) noexcept
     if (_PlugIn->get_extension == nullptr)
         return;
 
-    auto StateContext = (const clap_plugin_state_context_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE_CONTEXT);
-
-    if (StateContext == nullptr)
+    if (state.empty())
         return;
 
-    std::vector<uint8_t> State;
+    StateReadContext Ctx = { state.data(), state.size(), 0 };
 
     clap_istream_t Stream
     {
-        .ctx = &State,
+        .ctx = &Ctx,
 
         // Returns the number of bytes read; 0 indicates end of file and -1 a read error.
         .read = [](const clap_istream * stream, void * data, uint64_t size) -> int64_t
         {
-            auto State = (std::vector<uint8_t> *) stream->ctx;
+            auto Ctx = (StateReadContext *) stream->ctx;
 
-            size = std::min((size_t) size, State->size());
+            if (Ctx->Pos >= Ctx->Size)
+                return 0;
 
-            ::memcpy(data, State->data(), (size_t) size);
+            const size_t Available = Ctx->Size - Ctx->Pos;
+            const size_t ToRead = (size_t) std::min<uint64_t>(size, (uint64_t) Available);
 
-            return (int64_t) size;
+            ::memcpy(data, Ctx->Data + Ctx->Pos, ToRead);
+            Ctx->Pos += ToRead;
+
+            return (int64_t) ToRead;
         }
     };
 
-    StateContext->load(_PlugIn, &Stream, CLAP_STATE_CONTEXT_FOR_DUPLICATE);
+    auto StateContext = (const clap_plugin_state_context_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE_CONTEXT);
+
+    if (StateContext != nullptr)
+    {
+        StateContext->load(_PlugIn, &Stream, CLAP_STATE_CONTEXT_FOR_DUPLICATE);
+        return;
+    }
+
+    auto StateExt = (const clap_plugin_state_t *) _PlugIn->get_extension(_PlugIn, CLAP_EXT_STATE);
+
+    if (StateExt != nullptr)
+        StateExt->load(_PlugIn, &Stream);
 }
 
 }

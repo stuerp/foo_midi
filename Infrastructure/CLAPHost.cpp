@@ -1,5 +1,5 @@
 
-/** $VER: CLAPHost.cpp (2026.12.04) P. Stuer - Implements a CLAP host **/
+/** $VER: CLAPHost.cpp (2026.12.26) P. Stuer - Implements a CLAP host **/
 
 #include "pch.h"
 
@@ -81,12 +81,14 @@ Host::Host() noexcept
     };
 
     // Handles a request to deactivate and reactivate the plug-in.
+    // TODO: Schedule a real deactivate/reactivate on the audio engine side.
     request_restart = [](const clap_host * self)
     {
         Log.AtTrace().Write(STR_COMPONENT_BASENAME " CLAP Host received request to deactivate and restart the plug-in.");
     };
 
     // Handles a request to activate and start processing the plug-in.
+    // TODO: Schedule activation/processing on the audio engine side.
     request_process = [](const clap_host * self)
     {
         Log.AtTrace().Write(STR_COMPONENT_BASENAME " CLAP Host received request to activate and start processing the plug-in.");
@@ -130,7 +132,7 @@ std::vector<PlugInEntry> Host::GetPlugInEntries(const fs::path & directoryPath) 
 
     GetPlugInDescriptors_(directoryPath);
 
-    std::sort(_PlugInEntries.begin(), _PlugInEntries.end(), [](PlugInEntry a, PlugInEntry b) { return a.Name < b.Name; });
+    std::sort(_PlugInEntries.begin(), _PlugInEntries.end(), [](const PlugInEntry & a, const PlugInEntry & b) { return a.Name < b.Name; });
 
     return _PlugInEntries;
 }
@@ -161,7 +163,7 @@ bool Host::Load(const fs::path & filePath, uint32_t index)
     {
         if (it->_Descriptor != nullptr) // Already loaded
         {
-            _CurrentDSO = &it[0];
+            _CurrentDSO = &*it;
 
             return true;
         }
@@ -183,29 +185,75 @@ bool Host::Load(const fs::path & filePath, uint32_t index)
 
     it->_Entry = (const clap_plugin_entry_t *) ::GetProcAddress(it->_hModule, "clap_entry");
 
-    if (it->_Entry == nullptr)
-        return false;
+    if ((it->_Entry == nullptr) || (it->_Entry->init == nullptr))
+    {
+        it->_Entry = nullptr;
 
-    if (it->_Entry->init == nullptr)
+        ::FreeLibrary(it->_hModule);
+        it->_hModule = NULL;
+
         return false;
+    }
 
     if (!it->_Entry->init(filePath.string().c_str()))
+    {
+        // init failed: do not call deinit.
+        it->_Entry = nullptr;
+
+        ::FreeLibrary(it->_hModule);
+        it->_hModule = NULL;
+
         return false;
+    }
+
+    if (it->_Entry->get_factory == nullptr)
+    {
+        if (it->_Entry->deinit)
+            it->_Entry->deinit();
+
+        it->_Entry = nullptr;
+
+        ::FreeLibrary(it->_hModule);
+        it->_hModule = NULL;
+
+        return false;
+    }
 
     it->_Factory = (const clap_plugin_factory_t *) it->_Entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
 
-    if (it->_Factory == nullptr)
-        return false;
+    if ((it->_Factory == nullptr) || (it->_Factory->get_plugin_descriptor == nullptr))
+    {
+        it->_Factory = nullptr;
 
-    if (it->_Factory->get_plugin_descriptor == nullptr)
+        if (it->_Entry->deinit)
+            it->_Entry->deinit();
+
+        it->_Entry = nullptr;
+
+        ::FreeLibrary(it->_hModule);
+        it->_hModule = NULL;
+
         return false;
+    }
 
     it->_Descriptor = it->_Factory->get_plugin_descriptor(it->_Factory, index);
 
     if (it->_Descriptor == nullptr)
-        return false;
+    {
+        it->_Factory = nullptr;
 
-    _CurrentDSO = &it[0];
+        if (it->_Entry->deinit)
+            it->_Entry->deinit();
+
+        it->_Entry = nullptr;
+
+        ::FreeLibrary(it->_hModule);
+        it->_hModule = NULL;
+
+        return false;
+    }
+
+    _CurrentDSO = &*it;
 
     return true;
 }
@@ -259,6 +307,9 @@ std::shared_ptr<PlugIn> Host::CreatePlugIn()
 
     auto * Instance = _CurrentDSO->_Factory->create_plugin(_CurrentDSO->_Factory, this, _CurrentDSO->_Descriptor->id);
 
+    if (Instance == nullptr)
+        return nullptr;
+
     ++_CurrentDSO->_InstanceCount;
 
     auto p = std::make_shared<PlugIn>(GetPlugInId(), this, Instance);
@@ -272,7 +323,7 @@ std::shared_ptr<PlugIn> Host::CreatePlugIn()
 void Host::DestroyPlugIn()
 {
     if (!core_api::is_main_thread())
-        throw std::runtime_error("Host::CreatePlugIn() must be called from the main thread");
+        throw std::runtime_error("Host::DestroyPlugIn() must be called from the main thread");
 
     critical_section_lock_t Lock(_CriticalSection);
 
@@ -336,7 +387,7 @@ bool Host::RegisterTimer(uint32_t period, clap_id * timerId) noexcept
         return false;
 
     const clap_id Id = _NextTimerId++;
-    const UINT_PTR Handle = ::SetTimer(_EditorWindow, 0, period, nullptr);
+    const UINT_PTR Handle = ::SetTimer(_EditorWindow, (UINT_PTR) Id, period, nullptr);
 
     if (Handle == 0)
         return false;
@@ -496,7 +547,7 @@ void Host::GetPlugInDescriptors_(const fs::path & directoryPath) noexcept
     }
     catch (const std::exception & e)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME, " failed to get CLAP plug-ins: %s", e.what());
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed to get CLAP plug-ins: %s", e.what());
     }
 }
 
@@ -556,10 +607,12 @@ void Host::GetPlugInEntries(const fs::path & filePath, const std::function<void(
                             }
                         }
                         else
-                            Log.AtInfo().Write(STR_COMPONENT_BASENAME,
-                                " CLAP host CLAP version %d.%d.%d is not compatible with plug-in \"%s\" CLAP version %d.%d.%d.",
+                            Log.AtInfo().Write
+                            (
+                                STR_COMPONENT_BASENAME " CLAP host CLAP version %d.%d.%d is not compatible with plug-in \"%s\" CLAP version %d.%d.%d.",
                                 CLAP_VERSION.major, CLAP_VERSION.minor, CLAP_VERSION.revision,
-                                SafeString(Descriptor->name), Descriptor->clap_version.major, Descriptor->clap_version.minor, Descriptor->clap_version.revision);
+                                SafeString(Descriptor->name), Descriptor->clap_version.major, Descriptor->clap_version.minor, Descriptor->clap_version.revision
+                            );
                     }
                 }
             }
@@ -567,7 +620,14 @@ void Host::GetPlugInEntries(const fs::path & filePath, const std::function<void(
             PlugInEntry->deinit();
         }
     }
-    catch (...) { };
+    catch (const std::exception & e)
+    {
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed while examining CLAP plug-in: %s", e.what());
+    }
+    catch (...)
+    {
+        Log.AtError().Write(STR_COMPONENT_BASENAME " failed while examining CLAP plug-in: unknown exception.");
+    }
 
     ::FreeLibrary(hModule);
 }
@@ -591,27 +651,15 @@ bool Host::VerifyNotePorts(const clap_plugin_t * plugIn, const char * plugInName
 
     const bool InputPort = true;
 
-//  const auto InputPortCount = NotePorts->count(plugIn, InputPort);
-/*
-    if (InputPortCount != 1)
+    const auto InputPortCount = NotePorts->count(plugIn, InputPort);
+
+    if (InputPortCount < 1)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with more than 1 MIDI input port.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-in \"%s\" without a MIDI input port.", plugInName);
 
         return false;
     }
-*/
-/*
-    const bool OutputPort = false;
 
-    const auto OutputPortCount = NotePorts->count(plugIn, OutputPort);
-
-    if (OutputPortCount != 0)
-    {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with MIDI output ports.");
-
-        return false;
-    }
-*/
     clap_note_port_info PortInfo = {};
 
     const uint32_t PortIndex = 0;
@@ -649,28 +697,18 @@ bool Host::VerifyAudioPorts(const clap_plugin_t * plugIn, const char * plugInNam
 
         return false;
     }
-/*
-    const bool InputPort = true;
-    const auto InputPortCount = AudioPorts->count(plugIn, InputPort);
 
-    if (InputPortCount != 0)
-    {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with audio input ports.");
-
-        return false;
-    }
-*/
     const bool OutputPort = false;
-/*
+
     const auto OutputPortCount = AudioPorts->count(plugIn, OutputPort);
 
-    if (OutputPortCount != 1)
+    if (OutputPortCount < 1)
     {
-        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-ins with more than 1 audio output port.");
+        Log.AtError().Write(STR_COMPONENT_BASENAME " does not support CLAP plug-in \"%s\" without an audio output port.", plugInName);
 
         return false;
     }
-*/
+
     const uint32_t PortIndex = 0;
 
     clap_audio_port_info OutPortInfo = { };
@@ -795,16 +833,14 @@ const clap_host_gui_t Host::GetGUIExtension =
     {
         if (!core_api::is_main_thread())
             return false;
-/*
-        auto This = (CLAP::Host *) self;
 
-        RECT rc = { 0, 0, (LONG) width, (LONG) height };
+        auto This = (CLAP::Host *) self->host_data;
 
-        This->_Window.AdjustSize(rc);
+        if (This->_EditorWindow == NULL)
+            return false;
 
-        This->_Window.ResizeClient(rc.right - rc.left, rc.bottom - rc.top, TRUE);
-*/
-        return true;
+        // Client-area resize; adjust for non-client metrics if your Window helper requires it.
+        return ::SetWindowPos(This->_EditorWindow, NULL, 0, 0, (int) width, (int) height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) != FALSE;
     },
 
     // Request the host to show the plugin gui. Return true on success, false otherwise.
@@ -813,11 +849,12 @@ const clap_host_gui_t Host::GetGUIExtension =
         if (!core_api::is_main_thread())
             return false;
 
-//      auto This = (CLAP::Host *) self;
+        auto This = (CLAP::Host *) self->host_data;
 
-        // TODO
+        if (This->_EditorWindow == NULL)
+            return false;
 
-        return true;
+        return ::ShowWindow(This->_EditorWindow, SW_SHOW) != FALSE;
     },
 
     // Request the host to hide the plugin gui. Return true on success, false otherwise.
@@ -826,11 +863,12 @@ const clap_host_gui_t Host::GetGUIExtension =
         if (!core_api::is_main_thread())
             return false;
 
-//      auto This = (CLAP::Host *) self;
+        auto This = (CLAP::Host *) self->host_data;
 
-        // TODO
+        if (This->_EditorWindow == NULL)
+            return false;
 
-        return true;
+        return ::ShowWindow(This->_EditorWindow, SW_HIDE) != FALSE;
     },
 
     // The floating window has been closed, or the connection to the gui has been lost.
@@ -872,7 +910,7 @@ const clap_host_log_t Host::GetLogExtension
 
             case CLAP_LOG_PLUGIN_MISBEHAVING:
             {
-                Log.AtWarn() .Write(STR_COMPONENT_BASENAME " noticed CLAP plug-in is misbehaving: ", message); break;
+                Log.AtWarn().Write(STR_COMPONENT_BASENAME " noticed CLAP plug-in is misbehaving: %s", message); break;
             }
         }
     }
@@ -1024,7 +1062,9 @@ const clap_host_thread_check_t Host::GetThreadCheckExtension
     },
 
     // Returns true if "this" thread is one of the audio threads.
-   .is_audio_thread = [](const clap_host_t * self) -> bool
+    // NOTE: Any non-main thread currently counts as audio. Prefer storing the
+    // real audio thread id at the start of process() on the Host (header member).
+    .is_audio_thread = [](const clap_host_t * self) -> bool
     {
         return !core_api::is_main_thread();
     }
