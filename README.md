@@ -97,7 +97,7 @@ To create the component first build the x64 configuration and next the x86 confi
 
 ## Change Log
 
-v3.4.0.0-alpha5, 2026-xx-xx
+v3.4.0.0-alpha5, 2027-01-xx
 
 - Improved: Compatibility with revision 1.24 of the [SF2 RMIDI specification](https://spessasus.github.io/sf2-rmidi-specification/).
 - Changed: Built with foobar2000 SDK 2026-12-03.
