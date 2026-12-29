@@ -1,5 +1,5 @@
 
-/** $VER: DLSReader.cpp (2026.11.29) P. Stuer - Implements a reader for a DLS-compliant collection. **/
+/** $VER: DLSReader.cpp (2026.12.29) P. Stuer - Implements a reader for a DLS-compliant collection. **/
 
 #include "pch.h"
 
@@ -81,6 +81,9 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
 
                 uint32_t InstrumentCount; // cInstruments, Specifies the count of instruments in this collection, and indicates the number of instrument chunks in the ‘lins’ list.
 
+                if (ch.Size < sizeof(InstrumentCount))
+                    throw sf::exception("Invalid collection header chunk");
+
                 Read(InstrumentCount);
 
                 dls.Instruments.reserve(InstrumentCount);
@@ -101,6 +104,9 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
 
                 uint32_t dwVersionMS;
                 uint32_t dwVersionLS;
+
+                if (ch.Size < sizeof(dwVersionMS) + sizeof(dwVersionLS))
+                    throw sf::exception("Invalid version chunk");
 
                 Read(dwVersionMS);
                 Read(dwVersionLS);
@@ -157,9 +163,13 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
 
                 Read(CueCount);
 
+                // The cue records follow the variable-sized pool table header.
+                if ((ch.Size < 8) || (Size < 8) || (Size > ch.Size) || (CueCount > (ch.Size - Size) / sizeof(uint32_t)))
+                    throw sf::exception("Invalid pool table chunk");
+
                 dls.Cues.reserve(CueCount);
 
-                if (Size != 8)
+                if (Size > 8)
                     Skip(Size - 8);
 
                 #ifdef __DEEP_TRACE
@@ -195,6 +205,9 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
             case FOURCC_LIST:
             {
                 uint32_t ListType;
+
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
 
                 Read(ListType);
 
@@ -245,6 +258,19 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
 
     ReadChunks(ChunkHandler);
 
+    // A wave link indexes the pool table, not necessarily the wave list directly. Validate the cue index here, after all top-level chunks have been read.
+    if (!dls.Cues.empty())
+    {
+        for (const auto & Instrument : dls.Instruments)
+        {
+            for (const auto & Region : Instrument.Regions)
+            {
+                if (Region.WaveLink.CueIndex >= dls.Cues.size())
+                    throw sf::exception("Invalid wave pool cue index");
+            }
+        }
+    }
+
     TRACE_UNINDENT(); // FORM
 
     TRACE_UNINDENT(); // File
@@ -263,6 +289,9 @@ void reader_t::ReadInstruments(const riff::chunk_header_t & ch, std::vector<inst
             case FOURCC_LIST:
             {
                 uint32_t ListType;
+
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
 
                 Read(ListType);
 
@@ -330,6 +359,9 @@ void reader_t::ReadInstrument(const riff::chunk_header_t & ch, instrument_t & in
                 uint32_t Bank;          // Specifies the MIDI bank location. Bits 0-6 are defined as MIDI CC32 and bits 8-14 are defined as MIDI CC0. (ulBank)
                 uint32_t Program;       // Specifies the MIDI Program Change (PC) value. Bits 0-6. (ulInstrument)
 
+                if (ch.Size < 3 * sizeof(uint32_t))
+                    throw sf::exception("Invalid instrument header chunk");
+
                 Read(RegionCount);
                 Read(Bank);
                 Read(Program);
@@ -353,6 +385,9 @@ void reader_t::ReadInstrument(const riff::chunk_header_t & ch, instrument_t & in
             case FOURCC_LIST:
             {
                 uint32_t ListType;
+
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
 
                 Read(ListType);
 
@@ -419,6 +454,9 @@ void reader_t::ReadRegions(const riff::chunk_header_t & ch, std::vector<region_t
             {
                 uint32_t ListType;
 
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
+
                 Read(ListType);
 
                 TRACE_LIST(ListType, ch.Size);
@@ -480,6 +518,9 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
             {
                 uint32_t ListType;
 
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
+
                 Read(ListType);
 
                 TRACE_LIST(ListType, ch.Size);
@@ -509,6 +550,9 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
                 TRACE_CHUNK(ch.Id, ch.Size);
                 TRACE_INDENT();
 
+                if (ch.Size < 12)
+                    throw sf::exception("Invalid region header chunk");
+
                 Read(region.LowKey);
                 Read(region.HighKey);
                 Read(region.LowVelocity);
@@ -516,8 +560,12 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
                 Read(region.Options);
                 Read(region.KeyGroup);
 
-                if (ch.Size == 14)
+                if (ch.Size >= 14)
                     Read(region.Layer);
+
+                // Some DLS banks use 0..0 to represent the complete velocity range.
+                if ((region.LowVelocity == 0) && (region.HighVelocity == 0))
+                    region.HighVelocity = 127;
 
                 #ifdef __DEEP_TRACE
                 ::printf("%*sKey: %3d - %3d, Velocity: %3d - %3d, Non exclusive: %d, Key Group: %d, Editing Layer: %d\n", __TRACE_LEVEL * 4, "", region.LowKey, region.HighKey, region.LowVelocity, region.HighVelocity, region.Options, region.KeyGroup, region.Layer);
@@ -539,6 +587,9 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
             {
                 TRACE_CHUNK(ch.Id, ch.Size);
                 TRACE_INDENT();
+
+                if (ch.Size < 12)
+                    throw sf::exception("Invalid wave link chunk");
 
                 Read(region.WaveLink.Options);
                 Read(region.WaveLink.PhaseGroup);
@@ -590,6 +641,9 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
             {
                 uint32_t ListType;
 
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
+
                 Read(ListType);
 
                 TRACE_LIST(ListType, ch.Size);
@@ -612,8 +666,17 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
                 uint32_t Size;
                 uint32_t ConnectionBlockCount;
 
+                if (ch.Size < 8)
+                    throw sf::exception("Invalid articulator chunk");
+
                 Read(Size);
                 Read(ConnectionBlockCount);
+
+                if ((Size < 8) || (Size > ch.Size) || (ConnectionBlockCount > (ch.Size - Size) / 12))
+                    throw sf::exception("Invalid articulator connection block count");
+
+                if (Size > 8)
+                    Skip(Size - 8);
 
                 auto & Articulator = articulators.back();
 
@@ -663,8 +726,17 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
                 uint32_t Size;
                 uint32_t ConnectionBlockCount;
 
+                if (ch.Size < 8)
+                    throw sf::exception("Invalid articulator chunk");
+
                 Read(&Size, sizeof(Size));
                 Read(&ConnectionBlockCount, sizeof(ConnectionBlockCount));
+
+                if ((Size < 8) || (Size > ch.Size) || (ConnectionBlockCount > (ch.Size - Size) / 12))
+                    throw sf::exception("Invalid articulator connection block count");
+
+                if (Size > 8)
+                    Skip(Size - 8);
 
                 auto & Articulator = articulators.back();
 
@@ -740,6 +812,9 @@ void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & 
             {
                 uint32_t ListType;
 
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
+
                 Read(ListType);
 
                 TRACE_LIST(ListType, ch.Size);
@@ -803,6 +878,9 @@ void reader_t::ReadWave(const riff::chunk_header_t & ch, wave_t & wave)
 
                 uint32_t Size = ch.Size;
 
+                if (Size < 14)
+                    throw sf::exception("Invalid wave format chunk");
+
                 Read(wave.FormatTag);
                 Read(wave.Channels);
                 Read(wave.SamplesPerSec);
@@ -818,6 +896,9 @@ void reader_t::ReadWave(const riff::chunk_header_t & ch, wave_t & wave)
 
                 if (wave.FormatTag == WAVE_FORMAT_PCM)
                 {
+                    if (Size < sizeof(wave.BitsPerSample))
+                        throw sf::exception("Invalid PCM wave format chunk");
+
                     Read(wave.BitsPerSample);
 
                     Size -= sizeof(wave.BitsPerSample);
@@ -866,6 +947,9 @@ void reader_t::ReadWave(const riff::chunk_header_t & ch, wave_t & wave)
             {
                 uint32_t ListType;
 
+                if (ch.Size < sizeof(ListType))
+                    throw sf::exception("Invalid LIST chunk size");
+
                 Read(ListType);
 
                 TRACE_LIST(ListType, ch.Size);
@@ -910,7 +994,13 @@ void reader_t::ReadWaveSample(const riff::chunk_header_t & ch, wave_sample_t & w
 
     uint32_t Size;
 
+    if (ch.Size < 20)
+        throw sf::exception("Invalid wave sample chunk");
+
     Read(Size);
+
+    if ((Size < 20) || (Size > ch.Size))
+        throw sf::exception("Invalid wave sample header size");
 
     #ifdef __DEEP_TRACE
     if (Size == 0)
@@ -926,6 +1016,10 @@ void reader_t::ReadWaveSample(const riff::chunk_header_t & ch, wave_sample_t & w
 
     Read(LoopCount);    // Specifies the number (count) of loop records that are contained in the wave sample chunk. One-shot sounds will have the LoopCount field set to 0.
 
+    // Each loop requires at least a 16-byte record.
+    if (LoopCount > (ch.Size - Size) / 16)
+        throw sf::exception("Invalid wave sample loop count");
+
     ws.Loops.reserve(LoopCount);
 
     #ifdef __DEEP_TRACE
@@ -937,6 +1031,8 @@ void reader_t::ReadWaveSample(const riff::chunk_header_t & ch, wave_sample_t & w
 
     TRACE_INDENT();
 
+    uint32_t Remaining = ch.Size - Size;
+
     while (LoopCount != 0)
     {
         uint32_t LoopType;
@@ -944,6 +1040,11 @@ void reader_t::ReadWaveSample(const riff::chunk_header_t & ch, wave_sample_t & w
         uint32_t LoopLength;
 
         Read(Size);
+
+        if ((Size < 16) || (Size > Remaining))
+            throw sf::exception("Invalid wave sample loop size");
+
+        Remaining -= Size;
 
         #ifdef __DEEP_TRACE
         if (Size == 0)
