@@ -628,7 +628,7 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
                 size_t i = 0;
 
                 for (const auto Byte : wave.Data)
-                    PCM[i++] = msc::Map(Byte, (uint8_t) 0, (uint8_t) 255, (int16_t) -32768, (int16_t) 32767);
+                    PCM[i++] = (int16_t) ((int32_t(Byte) - 128) * 256);
             }
         }
         else
