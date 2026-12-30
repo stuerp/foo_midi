@@ -397,3 +397,5 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 /3rdParty/libedmidi-Mitsutaka Okazaki
+/3rdParty/int
+/3rdParty/out/x64-Debug
