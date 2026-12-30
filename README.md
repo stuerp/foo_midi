@@ -100,7 +100,7 @@ To create the component first build the x64 configuration and next the x86 confi
 v3.4.0.0-alpha5, 2027-01-xx
 
 - Improved: Compatibility with revision 1.24 of the [SF2 RMIDI specification](https://spessasus.github.io/sf2-rmidi-specification/).
-- Improved: Various improvements to the DLS-to-SF2 conversion code.
+- Improved: Various quality and stability improvements to the DLS-to-SF2 conversion code.
 - Changed: Built with foobar2000 SDK 2026-12-03.
 
 You can read the full history [here](docs/History.md).
