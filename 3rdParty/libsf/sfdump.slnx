@@ -1,0 +1,10 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="../libmsc/libmsc.vcxproj" />
+  <Project Path="../libriff/libriff.vcxproj" />
+  <Project Path="libsf.vcxproj" />
+  <Project Path="sfdump.vcxproj" />
+</Solution>
