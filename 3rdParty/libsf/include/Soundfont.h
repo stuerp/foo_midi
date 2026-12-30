@@ -1,5 +1,5 @@
 
-/** $VER: Soundfont.h (2025.09.09) P. Stuer - Soundfont data types **/
+/** $VER: Soundfont.h (2026.12.30) P. Stuer - Soundfont data types **/
 
 #pragma once
 
@@ -18,19 +18,19 @@ namespace sf
 class preset_t
 {
 public:
-    preset_t() noexcept { preset_t(""); }
+    preset_t() = default;
     preset_t(const std::string & name, uint16_t program = 0, uint16_t bank = 0, uint16_t zoneIndex = 0, uint32_t library = 0, uint32_t genre = 0, uint32_t morphology = 0) noexcept :
         Name(name), MIDIProgram(program), MIDIBank(bank), ZoneIndex(zoneIndex), Library(library), Genre(genre), Morphology(morphology) { }
 
 public:
     std::string Name;
 
-    uint16_t MIDIProgram;
-    uint16_t MIDIBank;
-    uint16_t ZoneIndex;         // Index in the preset’s zone list.
-    uint32_t Library;           // Unused
-    uint32_t Genre;             // Unused
-    uint32_t Morphology;        // Unused
+    uint16_t MIDIProgram = 0;
+    uint16_t MIDIBank    = 0;
+    uint16_t ZoneIndex   = 0; // Index in the preset’s zone list.
+    uint32_t Library     = 0; // Unused
+    uint32_t Genre       = 0; // Unused
+    uint32_t Morphology  = 0; // Unused
 
 public:
     auto operator<=>(const preset_t &) const = default;
@@ -40,12 +40,12 @@ public:
 class preset_zone_t
 {
 public:
-    preset_zone_t() noexcept : GeneratorIndex(), ModulatorIndex() { }
+    preset_zone_t() = default;
     preset_zone_t(uint16_t generatorIndex, uint16_t modulatorIndex) noexcept : GeneratorIndex(generatorIndex), ModulatorIndex(modulatorIndex) { }
 
 public:
-    uint16_t GeneratorIndex;    // Index in the preset zone's list of generators.
-    uint16_t ModulatorIndex;    // Index in the preset zone's list of modulators.
+    uint16_t GeneratorIndex = 0; // Index in the preset zone's list of generators.
+    uint16_t ModulatorIndex =0 ; // Index in the preset zone's list of modulators.
 };
 
 // A collection of zones which represents the sound of a single musical instrument or sound effect set.
@@ -54,30 +54,30 @@ class instrument_t
 public:
     std::string Name;
 
-    uint16_t ZoneIndex;         // Index in the instrument's zone list.
+    uint16_t ZoneIndex = 0; // Index in the instrument's zone list.
 };
 
 // A subset of an instrument containing a sample reference and associated articulation data defined to play over certain key numbers and velocities. (Old SF1 name: Split)
 class instrument_zone_t
 {
 public:
-    instrument_zone_t() noexcept : GeneratorIndex(), ModulatorIndex() { }
+    instrument_zone_t() = default;
     instrument_zone_t(uint16_t generatorIndex, uint16_t modulatorIndex) noexcept : GeneratorIndex(generatorIndex), ModulatorIndex(modulatorIndex) { }
 
 public:
-    uint16_t GeneratorIndex;    // Index in the instrument zone's list of generators.
-    uint16_t ModulatorIndex;    // Index in the instrument zone's list of modulators.
+    uint16_t GeneratorIndex = 0; // Index in the instrument zone's list of generators.
+    uint16_t ModulatorIndex = 0; // Index in the instrument zone's list of modulators.
 };
 
 class generator_t
 {
 public:
-    generator_t() noexcept : Operator(), Amount() { }
+    generator_t() = default;
     generator_t(uint16_t oper, uint16_t amount) noexcept : Operator(oper), Amount((int16_t) amount) { }
 
 public:
-    uint16_t Operator;          // The operator
-    int16_t Amount;             // The value to be assigned to the generator
+    uint16_t Operator = 0; // The operator
+    int16_t Amount    = 0; // The value to be assigned to the generator
 };
 
 typedef uint16_t ModulatorOperator;
@@ -89,7 +89,7 @@ const ModulatorOperator MIDIControllerChorus = 0x00DD;
 class modulator_t
 {
 public:
-    modulator_t() noexcept { modulator_t(0, GeneratorOperator::Invalid, 0, 0, 0); }
+    modulator_t() = default;
     modulator_t(ModulatorOperator srcOper, GeneratorOperator dstOper, int16_t amount, ModulatorOperator srcOperAmt, TransformOperator transformOper) noexcept
     {
         SrcOper       = srcOper;
@@ -100,11 +100,11 @@ public:
     }
 
 public:
-    ModulatorOperator SrcOper;     // Indicates the source of data for the modulator.
-    GeneratorOperator DstOper;     // Indicates the destination of the modulator.
-    int16_t Amount;                  // Indicates the degree to which the source modulates the destination.
-    ModulatorOperator SrcOperAmt;  // Indicates the degree to which the source modulates the destination is to be controlled by the specified modulation source.
-    TransformOperator TransformOper;   // Indicates that a transform of the specified type will be applied to the modulation source before application to the modulator. 
+    ModulatorOperator SrcOper       = 0; // Indicates the source of data for the modulator.
+    GeneratorOperator DstOper       = GeneratorOperator::Invalid; // Indicates the destination of the modulator.
+    int16_t Amount                  = 0; // Indicates the degree to which the source modulates the destination.
+    ModulatorOperator SrcOperAmt    = 0; // Indicates the degree to which the source modulates the destination is to be controlled by the specified modulation source.
+    TransformOperator TransformOper = 0; // Indicates that a transform of the specified type will be applied to the modulation source before application to the modulator. 
 };
 
 enum SampleTypes : uint16_t
@@ -125,15 +125,15 @@ class sample_t
 public:
     std::string Name;
 
-    uint32_t Start;             // Index from the beginning of the sample data to the start of the sample (in sample data points).
-    uint32_t End;               // Index from the beginning of the sample data to the end of the sample (in sample data points).
-    uint32_t LoopStart;         // Index from the beginning of the sample data to the loop start of the sample (in sample data points).
-    uint32_t LoopEnd;           // Index from the beginning of the sample data to the loop end of the sample (in sample data points).
-    uint32_t SampleRate;        // Sample rate in Hz at which this sample was acquired.
-     uint8_t Pitch;             // MIDI key number of the recorded pitch of the sample.
-      int8_t PitchCorrection;   // Pitch correction in cents that should be applied to the sample on playback.
-    uint16_t SampleLink;        // Index of the sample header of the associated right or left stereo sample for SampleTypes LeftSample or RightSample respectively.
-    uint16_t SampleType;        // enum SampleTypes
+    uint32_t Start           = 0; // Index from the beginning of the sample data to the start of the sample (in sample data points).
+    uint32_t End             = 0; // Index from the beginning of the sample data to the end of the sample (in sample data points).
+    uint32_t LoopStart       = 0; // Index from the beginning of the sample data to the loop start of the sample (in sample data points).
+    uint32_t LoopEnd         = 0; // Index from the beginning of the sample data to the loop end of the sample (in sample data points).
+    uint32_t SampleRate      = 0; // Sample rate in Hz at which this sample was acquired.
+     uint8_t Pitch           = 0; // MIDI key number of the recorded pitch of the sample.
+      int8_t PitchCorrection = 0; // Pitch correction in cents that should be applied to the sample on playback.
+    uint16_t SampleLink      = 0; // Index of the sample header of the associated right or left stereo sample for SampleTypes LeftSample or RightSample respectively.
+    uint16_t SampleType      = 0; // enum SampleTypes
 };
 
 /// <summary>
@@ -184,7 +184,7 @@ private:
 class bank_t
 {
 public:
-    bank_t() noexcept : Major(), Minor(), ROMMajor(), ROMMinor() { }
+    bank_t() = default;
 
     void ConvertFrom(const dls::collection_t & collection);
 
@@ -210,13 +210,13 @@ private:
     static void ConvertDLSDestinationToGeneratorOperator(const dls::connection_block_t & connectionBlock, GeneratorOperator & dstOperator, int16_t & dstAmount) noexcept;
 
 public:
-    uint16_t Major;                         // SoundFont specification major version level to which the file complies.
-    uint16_t Minor;                         // SoundFont specification minor version level to which the file complies.
+    uint16_t Major = 0;                     // SoundFont specification major version level to which the file complies.
+    uint16_t Minor = 0;                     // SoundFont specification minor version level to which the file complies.
     std::string SoundEngine;                // Wavetable sound engine for which the file was optimized (Default “EMU8000”).
     std::string Name;                       // Name of the SoundFont compatible bank.
     std::string ROMName;                    // Wavetable sound data ROM to which any ROM samples refer.
-    uint16_t ROMMajor;                      // Wavetable sound data ROM major revision to which any ROM samples refer.
-    uint16_t ROMMinor;                      // Wavetable sound data ROM minor revision to which any ROM samples refer.
+    uint16_t ROMMajor = 0;                  // Wavetable sound data ROM major revision to which any ROM samples refer.
+    uint16_t ROMMinor = 0;                  // Wavetable sound data ROM minor revision to which any ROM samples refer.
 
     std::vector<std::string> SampleNames;   // SoundFont v1.0.0 only
 

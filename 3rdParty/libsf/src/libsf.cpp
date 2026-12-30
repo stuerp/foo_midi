@@ -4,7 +4,9 @@
 #include "pch.h"
 
 #include "libsf.h"
+
 #include "SF2.h"
+#include "Definitions.h"
 
 #include <mmreg.h>
 
@@ -12,6 +14,7 @@
 
 using namespace sf;
 
+// Disabled by default to preserve the original DLS articulation behavior.
 #define SF_DLS_ADD_DEFAULT_EFFECTS
 
 #pragma once
@@ -250,7 +253,6 @@ void bank_t::ConvertInstrumentArticulators(const sf::dls::instrument_t & instrum
 
     // Instrument articulators are resolved for each region so that region-level articulators can replace them without inheriting conflicting SF2 generators.
 
-    // Disabled by default to preserve the original DLS articulation behavior.
     #if defined(SF_DLS_ADD_DEFAULT_EFFECTS)
 
     // Add a default reverb modulator unless one already exists. (Not defined in the SF2 spec.)

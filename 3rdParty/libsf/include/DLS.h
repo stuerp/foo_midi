@@ -4,7 +4,6 @@
 #pragma once
 
 #include "BaseTypes.h"
-#include "Definitions.h"
 
 namespace sf::dls
 {
@@ -231,6 +230,6 @@ public:
 // "insh" chunk
 struct midi_locale_t
 {
-    uint32_t Bank;
-    uint32_t Instrument;
+    uint32_t Bank       = 0;
+    uint32_t Instrument = 0;
 };
