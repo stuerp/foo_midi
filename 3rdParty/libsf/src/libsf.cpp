@@ -14,6 +14,7 @@ using namespace sf;
 static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, int16_t value, GeneratorOperator keynumToOperator, GeneratorOperator realOperator);
 static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start);
 static int16_t ConvertDLSScale(int32_t scale) noexcept;
+static bool ValidSampleBounds(uint64_t start, uint64_t frames, uint64_t loopStart, uint64_t loopLength, bool hasLoop) noexcept;
 
 /// <summary>
 /// Initializes a SoundFont bank from a DLS collection.
@@ -397,7 +398,12 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
 
         // Adjust the root key if necessary.
         if (WaveSample.IsInitialized() && (WaveSample.UnityNote != Wave.WaveSample.UnityNote))
+        {
+            if (WaveSample.UnityNote > 127)
+                throw sf::exception("Invalid region root key");
+
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::overridingRootKey, WaveSample.UnityNote));
+        }
 
         InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID)); // Must be the last generator.
 
@@ -422,6 +428,18 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
 
         for (const auto & wave : collection.Waves)
         {
+            if (wave.SamplesPerSec == 0)
+                throw sf::exception("Invalid wave sample rate");
+
+            if (wave.Data.empty())
+                throw sf::exception("Empty wave sample data");
+
+            if ((wave.FormatTag == WAVE_FORMAT_PCM) && (wave.BitsPerSample == 16) && (wave.Data.size() & 1))
+                throw sf::exception("Invalid 16-bit PCM sample length");
+
+            if (wave.Data.size() > (SIZE_MAX - Size) / 2)
+                throw sf::exception("Sample data size overflow");
+
             if (wave.Channels != 1)
                 throw sf::exception(msc::FormatText("Unsupported number of channels (%d channels) in wave \"%s\"", wave.Channels, wave.Name.c_str()));
 
@@ -457,11 +475,28 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
 
         const auto BytesPerSample = 2;                                      // SF2 samples are always 16-bit (SoundFont 2.01 Technical Specification, 6 The sdta-list Chunk)
 
-        // Pitch correction: convert 1/100 to note units.
-        const  int16_t Semitones = wave.WaveSample.FineTune / 100;          // FineTune in Relative Pitch units (1/65536 cents) (See 1.14.2 Relative Pitch)
+        const uint64_t Start = Offset / BytesPerSample;
+        const uint64_t Frames = DataSize / BytesPerSample;
 
-        const uint16_t UnityNote = wave.WaveSample.UnityNote + Semitones;
-        const  int16_t FineTune  = wave.WaveSample.FineTune % 100;          // FineTune in cents
+        const bool HasLoop = !wave.WaveSample.Loops.empty();
+
+        const uint64_t LoopStart  = HasLoop ? wave.WaveSample.Loops[0].Start  : 0;
+        const uint64_t LoopLength = HasLoop ? wave.WaveSample.Loops[0].Length : 0;
+
+        if (!ValidSampleBounds(Start, Frames, LoopStart, LoopLength, HasLoop))
+            throw sf::exception("Invalid SF2 sample or loop boundaries");
+
+        if ((Offset > SampleData.size()) || (DataSize > SampleData.size() - Offset) || (GuardBytes > SampleData.size() - Offset - DataSize))
+            throw sf::exception("Sample data exceeds allocated buffer");
+
+        // Pitch correction: convert 1/100 to note units.
+        const int16_t Semitones = wave.WaveSample.FineTune / 100;          // FineTune in Relative Pitch units (1/65536 cents) (See 1.14.2 Relative Pitch)
+
+        const int32_t UnityNote = (wave.WaveSample.IsInitialized() ? wave.WaveSample.UnityNote      : 60) + (int32_t) Semitones;
+        const int16_t FineTune  =  wave.WaveSample.IsInitialized() ? wave.WaveSample.FineTune % 100 :  0; // FineTune in cents
+
+        if ((UnityNote < 0) || (UnityNote > 127))
+            throw sf::exception("Invalid SF2 sample root key");
 
         sf::sample_t Sample =
         {
@@ -1137,4 +1172,18 @@ static int16_t ConvertDLSScale(int32_t scale) noexcept
     const double Value = (double) scale / 65536.0;
 
     return (int16_t) std::clamp((int32_t) std::round(Value), (int32_t) INT16_MIN, (int32_t) INT16_MAX);
+}
+
+/// <summary>
+/// Validates sample offsets and loop boundaries before narrowing to SF2 fields.
+/// </summary>
+static bool ValidSampleBounds(uint64_t start, uint64_t frames, uint64_t loopStart, uint64_t loopLength, bool hasLoop) noexcept
+{
+    if ((frames < 2) || (start > UINT32_MAX) || (frames > UINT32_MAX - start))
+        return false;
+
+    if (!hasLoop)
+        return true;
+
+    return (loopLength > 0) && (loopStart < frames) && (loopLength <= frames - loopStart);
 }
