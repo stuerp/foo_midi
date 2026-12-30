@@ -13,6 +13,7 @@ using namespace sf;
 
 static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, int16_t value, GeneratorOperator keynumToOperator, GeneratorOperator realOperator);
 static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start);
+static int16_t ConvertDLSScale(int32_t scale) noexcept;
 
 /// <summary>
 /// Initializes a SoundFont bank from a DLS collection.
@@ -536,7 +537,7 @@ void bank_t::ConvertArticulators(const std::vector<dls::articulator_t> & articul
     {
         for (const auto & ConnectionBlock : Articulator.ConnectionBlocks)
         {
-            const int16_t Value = ConnectionBlock.Scale >> 16;
+            const int16_t Value = ConvertDLSScale(ConnectionBlock.Scale);
 
             int16_t Amount = Value;
 
@@ -552,19 +553,17 @@ void bank_t::ConvertArticulators(const std::vector<dls::articulator_t> & articul
                             // Convert DLS gain from 1/655360 dB units to SF2 centibels with EMU correction (0.4).
                             const double Attenuation = ((ConnectionBlock.Scale / -655360.) * 10.) / 0.4;
 
-                            generators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) Attenuation));
+                            generators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) std::clamp(Attenuation, 0.0, 1440.0)));
                             break;
                         }
 
                         case CONN_DST_PITCH:
                         {
-                            Amount = (uint16_t) ::floor((double) Value / 100.);
+                            const int16_t CoarseTune = Value / 100;
+                            const int16_t FineTune   = Value % 100;
 
-                            generators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) Amount));
-
-                            Amount = (uint16_t) ::floor((double) Value - ((double) Amount * 100.));
-
-                            generators.push_back(sf::generator_t(GeneratorOperator::fineTune, (uint16_t) Amount));
+                            generators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) CoarseTune));
+                            generators.push_back(sf::generator_t(GeneratorOperator::fineTune,   (uint16_t) FineTune));
                             break;
                         }
 
@@ -887,7 +886,7 @@ static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_
 /// </summary>
 void bank_t::ConvertConnectionBlockToModulator(const dls::connection_block_t & connectionBlock, std::vector<modulator_t> & modulators)
 {
-    const int16_t Value = (int16_t) (connectionBlock.Scale >> 16);
+    const int16_t Value = ConvertDLSScale(connectionBlock.Scale);
 
     int16_t Amount = Value;
 
@@ -1086,7 +1085,7 @@ ModulatorOperator bank_t::ConvertDLSInputToModulatorOperator(uint16_t input) noe
 /// </summary>
 void bank_t::ConvertDLSDestinationToGeneratorOperator(const dls::connection_block_t & connectionBlock, GeneratorOperator & dstOperator, int16_t & dstAmount) noexcept
 {
-    dstAmount = (int16_t) (connectionBlock.Scale >> 16);
+    dstAmount = ConvertDLSScale(connectionBlock.Scale);
 
     switch (connectionBlock.Destination)
     {
@@ -1094,7 +1093,7 @@ void bank_t::ConvertDLSDestinationToGeneratorOperator(const dls::connection_bloc
 
         case CONN_DST_NONE:             dstOperator = GeneratorOperator::Invalid; break;
 
-        case CONN_DST_GAIN:             dstOperator = GeneratorOperator::initialAttenuation; dstAmount = -dstAmount; break;
+        case CONN_DST_GAIN:             dstOperator = GeneratorOperator::initialAttenuation; dstAmount = (int16_t) std::clamp(-(int32_t) dstAmount, (int32_t) INT16_MIN, (int32_t) INT16_MAX); break;
         case CONN_DST_PITCH:            dstOperator = GeneratorOperator::fineTune; break;
         case CONN_DST_PAN:              dstOperator = GeneratorOperator::pan; break;
         case CONN_DST_KEYNUMBER:        dstOperator = GeneratorOperator::overridingRootKey; break;
@@ -1128,4 +1127,14 @@ void bank_t::ConvertDLSDestinationToGeneratorOperator(const dls::connection_bloc
         case CONN_DST_VIB_FREQUENCY:    dstOperator = GeneratorOperator::freqVibLFO; break;
         case CONN_DST_VIB_STARTDELAY:   dstOperator = GeneratorOperator::delayVibLFO; break;
     }
+}
+
+/// <summary>
+/// Converts a signed DLS 16.16 connection scale to an SF2 integer amount.
+/// </summary>
+static int16_t ConvertDLSScale(int32_t scale) noexcept
+{
+    const double Value = (double) scale / 65536.0;
+
+    return (int16_t) std::clamp((int32_t) std::round(Value), (int32_t) INT16_MIN, (int32_t) INT16_MAX);
 }
