@@ -1,11 +1,18 @@
 
-/** $VER: main.cpp (2025.09.06) P. Stuer **/
+/** $VER: main.cpp (2026.12.30) P. Stuer **/
 
 #include "pch.h"
 
 #include <CppCoreCheck/Warnings.h>
 
 #pragma warning(disable: 4100 4625 4626 4710 4711 4738 5045 ALL_CPPCORECHECK_WARNINGS)
+
+#include <iostream>
+#include <print>          // C++23 std::print / std::println
+#include <string_view>
+
+#include <fcntl.h>
+#include <io.h>
 
 #include <libsf.h>
 
@@ -38,6 +45,8 @@ static void DumpPresetZones(const bank_t & bank) noexcept;
 static void DumpSamples(const bank_t & bank) noexcept;
 
 static const char * GetChunkName(const uint32_t chunkId) noexcept;
+
+static bool EnableUTF8Console() noexcept;
 
 fs::path FilePath;
 uint32_t __TRACE_LEVEL = 0;
@@ -96,6 +105,8 @@ typedef std::unordered_map<uint32_t, const char *> info_map_t;
 
 int main(int argc, char * argv[])
 {
+    EnableUTF8Console();
+
     Arguments.Initialize(argc, argv);
 
     if (argc < 2)
@@ -1611,4 +1622,48 @@ static const char * GetChunkName(const uint32_t chunkId) noexcept
     auto it = ChunkNames.find(chunkId);
 
     return (it != ChunkNames.end()) ? it->second : "Unknown";
+}
+
+/// <summary>
+/// Enables UTF-8 output in the Windows console.
+/// </summary>
+bool EnableUTF8Console() noexcept
+{
+    // Switch the console code pages to UTF-8.
+    if (!::SetConsoleOutputCP(CP_UTF8))
+        return false;
+
+     // optional, for input.
+    if (!::SetConsoleCP(CP_UTF8))
+        return false;
+
+    // Make sure the C runtime also uses UTF-8 for narrow streams (this is the modern, non-asserting way).
+    if (::setlocale(LC_ALL, ".UTF8") == nullptr)
+        return false;
+
+    // 3. Optional but recommended – tell the C++ streams to use the new locale
+    try
+    {
+        std::locale::global(std::locale(".UTF8"));
+
+        std::cout.imbue(std::locale());
+        std::cerr.imbue(std::locale());
+        std::cin.imbue(std::locale());
+    }
+    catch (...)
+    {
+        return false;
+    }
+
+    // Make the standard streams binary / UTF-8 aware (prevents the CRT from doing unwanted ANSI conversions)
+    // Do **not** call _setmode with _O_U8TEXT / _O_WTEXT when you intend to keep using the narrow iostreams.
+/*
+    _setmode(_fileno(stdout), _O_U8TEXT);
+    _setmode(_fileno(stderr), _O_U8TEXT);
+    _setmode(_fileno(stdin),  _O_U8TEXT);
+*/
+    // Optional: tell the C++ streams to stop synchronizing with C stdio (slightly better performance, and cleaner UTF-8 behaviour)
+    std::ios::sync_with_stdio(false);
+
+    return true;
 }

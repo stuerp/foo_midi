@@ -1,5 +1,5 @@
 
-/** $VER: DLSReader.cpp (2026.12.29) P. Stuer - Implements a reader for a DLS-compliant collection. **/
+/** $VER: DLSReader.cpp (2026.12.30) P. Stuer - Implements a reader for a DLS-compliant collection. **/
 
 #include "pch.h"
 
@@ -47,6 +47,37 @@ static std::string rtrim(const std::string & s)
 static std::string trim(const std::string & s)
 {
     return ltrim(rtrim(s));
+}
+
+/// <summary>
+/// Inherits wave-level sample parameters for regions without their own wsmp chunk. Wave links index the pool table, whose entries are offsets into the wave pool.
+/// </summary>
+static void InheritWaveSamples(collection_t & dls)
+{
+    for (auto & Instrument : dls.Instruments)
+    {
+        for (auto & Region : Instrument.Regions)
+        {
+            if (Region.WaveSample.IsInitialized())
+                continue;
+
+            if (Region.WaveLink.CueIndex >= dls.Cues.size())
+                throw sf::exception("Invalid wave pool cue index");
+
+            const uint32_t Offset = dls.Cues[Region.WaveLink.CueIndex];
+
+            const auto it = std::find_if(dls.Waves.begin(), dls.Waves.end(), [Offset](const wave_t & Wave)
+            {
+                return Wave.PoolOffset == Offset;
+            });
+
+            if (it == dls.Waves.end())
+                throw sf::exception("Invalid wave pool offset");
+
+            if (it->WaveSample.IsInitialized())
+                Region.WaveSample = it->WaveSample;
+        }
+    }
 }
 
 /// <summary>
@@ -270,6 +301,8 @@ void reader_t::Process(collection_t & dls, const reader_options_t & options)
             }
         }
     }
+
+    InheritWaveSamples(dls);
 
     TRACE_UNINDENT(); // FORM
 
@@ -509,7 +542,10 @@ void reader_t::ReadRegions(const riff::chunk_header_t & ch, std::vector<region_t
 /// </summary>
 void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
 {
-    std::function<bool(const riff::chunk_header_t & ch)> ChunkHandler = [this, &region, &ChunkHandler](const riff::chunk_header_t & ch) -> bool
+    bool HasRegionHeader = false;
+    bool HasWaveLink     = false;
+
+    std::function<bool(const riff::chunk_header_t & ch)> ChunkHandler = [this, &region, &HasRegionHeader, &HasWaveLink, &ChunkHandler](const riff::chunk_header_t & ch) -> bool
     {
         switch (ch.Id)
         {
@@ -531,6 +567,8 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
                     case FOURCC_LART:
                     case FOURCC_LAR2:
                     {
+                        region.HasArticulationList = true;
+
                         ReadArticulators(ch, region.Articulators);
                         break;
                     }
@@ -552,6 +590,8 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
 
                 if (ch.Size < 12)
                     throw sf::exception("Invalid region header chunk");
+
+                HasRegionHeader = true;
 
                 Read(region.LowKey);
                 Read(region.HighKey);
@@ -591,6 +631,8 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
                 if (ch.Size < 12)
                     throw sf::exception("Invalid wave link chunk");
 
+                HasWaveLink = true;
+
                 Read(region.WaveLink.Options);
                 Read(region.WaveLink.PhaseGroup);
                 Read(region.WaveLink.Channel);
@@ -625,6 +667,12 @@ void reader_t::ReadRegion(const riff::chunk_header_t & ch, region_t & region)
     };
 
     ReadChunks(ch.Size - sizeof(ch.Id), ChunkHandler);
+
+    if (!HasRegionHeader)
+        throw sf::exception("Missing region header chunk");
+
+    if (!HasWaveLink)
+        throw sf::exception("Missing wave link chunk");
 }
 
 /// <summary>
@@ -658,7 +706,7 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
             // The Level 1 Articulator chunk specifies parameters which modify the playback of a wave file used in downloadable instruments.
             case FOURCC_ART1:
             {
-                articulators.push_back(articulator_t());
+                articulators.push_back(articulator_t(ch.Id));
 
                 TRACE_CHUNK(ch.Id, ch.Size);
                 TRACE_INDENT();
@@ -718,7 +766,7 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
             // The Level 2 Articulator chunk specifies parameters which modify the playback of a sample used in DLS Level 2 downloadable instruments.
             case FOURCC_ART2:
             {
-                articulators.push_back(articulator_t());
+                articulators.push_back(articulator_t(ch.Id));
 
                 TRACE_CHUNK(ch.Id, ch.Size);
                 TRACE_INDENT();
@@ -803,7 +851,9 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
 /// </summary>
 void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & waves)
 {
-    std::function<bool(const riff::chunk_header_t & ch)> ChunkHandler = [this, &waves, &ChunkHandler](const riff::chunk_header_t & ch) -> bool
+    const auto PoolStart = _Stream->Offset();
+
+    std::function<bool(const riff::chunk_header_t & ch)> ChunkHandler = [this, &waves, &PoolStart, &ChunkHandler](const riff::chunk_header_t & ch) -> bool
     {
         switch (ch.Id)
         {
@@ -824,7 +874,14 @@ void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & 
                 {
                     case FOURCC_wave:
                     {
+                        // The callback starts after the LIST wave header.
+                        const auto Position = _Stream->Offset();
+
+                        if ((Position < PoolStart + sizeof(riff::chunk_header_t)) || (Position - PoolStart - sizeof(riff::chunk_header_t) > UINT32_MAX))
+                            throw sf::exception("Invalid wave pool offset");
+
                         waves.push_back(wave_t());
+                        waves.back().PoolOffset = (uint32_t) (Position - PoolStart - sizeof(riff::chunk_header_t));
 
                         ReadWave(ch, waves.back());
                         break;

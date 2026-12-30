@@ -1,5 +1,5 @@
 
-/** $VER: DLS.h (2025.09.07) P. Stuer - DLS data types (Based on "Downloadable Sounds Level 2.2 Version 1.0", April 2006) **/
+/** $VER: DLS.h (2026.12.30) P. Stuer - DLS data types (Based on "Downloadable Sounds Level 2.2 Version 1.0", April 2006) **/
 
 #pragma once
 
@@ -17,15 +17,24 @@ namespace sf::dls
 class connection_block_t
 {
 public:
-    connection_block_t() noexcept : Source(), Control(), Destination(), Transform(), Scale() { }
+    connection_block_t() = default;
     connection_block_t(uint16_t src, uint16_t ctrl, uint16_t dst, uint16_t transform, int32_t scale) noexcept : Source(src), Control(ctrl), Destination(dst), Transform(transform), Scale(scale) { }
 
 public:
-    uint16_t Source;        // Specifies the source for the connection. (usSource)
-    uint16_t Control;       // Specifies the control for the connection. (usControl)
-    uint16_t Destination;   // Specifies the destination for the connection. (usDestination)
-    uint16_t Transform;     // Specifies the input and output transforms used for the connection. (usTransform)
-     int32_t Scale;         // Specifies the scaling value used for the connection. (lScale)
+    uint16_t Source      = 0; // Specifies the source for the connection. (usSource)
+    uint16_t Control     = 0; // Specifies the control for the connection. (usControl)
+    uint16_t Destination = 0; // Specifies the destination for the connection. (usDestination)
+    uint16_t Transform   = 0; // Specifies the input and output transforms used for the connection. (usTransform)
+     int32_t Scale       = 0; // Specifies the scaling value used for the connection. (lScale)
+
+    // Decodes the DLS2 transform word without changing its original representation.
+    uint16_t OutputTransform() const noexcept  { return (uint16_t) (Transform & 0x000F); }
+    uint16_t ControlTransform() const noexcept { return (uint16_t) ((Transform >> 4) & 0x000F); }
+    bool ControlBipolar() const noexcept       { return (Transform & 0x0100) != 0; }
+    bool ControlInvert() const noexcept        { return (Transform & 0x0200) != 0; }
+    uint16_t SourceTransform() const noexcept  { return (uint16_t) ((Transform >> 10) & 0x000F); }
+    bool SourceBipolar() const noexcept        { return (Transform & 0x4000) != 0; }
+    bool SourceInvert() const noexcept         { return (Transform & 0x8000) != 0; }
 };
 
 /// <summary>
@@ -34,6 +43,9 @@ public:
 class articulator_t
 {
 public:
+    articulator_t(uint32_t type) : Type(type) { }
+
+    uint32_t Type = 0; // Original chunk ID: FOURCC_ART1 or FOURCC_ART2.
     std::vector<connection_block_t> ConnectionBlocks;
 };
 
@@ -43,13 +55,13 @@ public:
 class wave_link_t
 {
 public:
-    wave_link_t() noexcept : Options(), PhaseGroup(), Channel(), CueIndex() { }
+    wave_link_t() = default;
 
 public:
-    uint16_t Options;       // Specifies flag options for this wave link. (fusOptions)
-    uint16_t PhaseGroup;    // Specifies a group number for samples which are phase locked. (usPhaseGroup)
-    uint32_t Channel;       // Specifies the channel placement of the sample. This is used to place mono sounds within a stereo pair or for multi-track placement. (ulChannel)
-    uint32_t CueIndex;      // Specifies the 0 based index of the cue entry in the wave pool table. (ulTableIndex)
+    uint16_t Options    = 0; // Specifies flag options for this wave link. (fusOptions)
+    uint16_t PhaseGroup = 0; // Specifies a group number for samples which are phase locked. (usPhaseGroup)
+    uint32_t Channel    = 0; // Specifies the channel placement of the sample. This is used to place mono sounds within a stereo pair or for multi-track placement. (ulChannel)
+    uint32_t CueIndex   = 0; // Specifies the 0 based index of the cue entry in the wave pool table. (ulTableIndex)
 
     static const uint32_t WAVELINK_CHANNEL_LEFT   = 0x0001;
     static const uint32_t WAVELINK_CHANNEL_RIGHT  = 0x0002;
@@ -81,15 +93,15 @@ public:
 class wave_sample_t
 {
 public:
-    wave_sample_t() noexcept : UnityNote(0xFFFF), FineTune(), Gain(), Options() { }
+    wave_sample_t() = default;
 
     bool IsInitialized() const noexcept { return (UnityNote != 0xFFFF); }
 
 public:
-    uint16_t UnityNote; // Specifies the MIDI note which will replay the sample at original pitch. This value ranges from 0 to 127 (a value of 60 represents Middle C, as defined by the MIDI specification).
-     int16_t FineTune;  // Specifies the tuning offset from the UnityNote in 16 bit relative pitch.
-     int32_t Gain;      // Specifies the gain to be applied to this sample in 32 bit relative gain units. This is used primarily to balance multi-sample splits.
-    uint32_t Options;   // Specifies flag options for the digital audio sample. Flags are defined for disabling 16 bit to 8-bit truncation of samples and compression of samples by the driver.
+    uint16_t UnityNote  = 0xFFFF; // Specifies the MIDI note which will replay the sample at original pitch. This value ranges from 0 to 127 (a value of 60 represents Middle C, as defined by the MIDI specification).
+     int16_t FineTune   = 0;      // Specifies the tuning offset from the UnityNote in 16 bit relative pitch.
+     int32_t Gain       = 0;      // Specifies the gain to be applied to this sample in 32 bit relative gain units. This is used primarily to balance multi-sample splits.
+    uint32_t Options    = 0;      // Specifies flag options for the digital audio sample. Flags are defined for disabling 16 bit to 8-bit truncation of samples and compression of samples by the driver.
 
     std::vector<wave_sample_loop_t> Loops;
 
@@ -103,7 +115,7 @@ public:
 class region_t
 {
 public:
-    region_t() noexcept : LowKey(), HighKey(), LowVelocity(), HighVelocity(), Options(), KeyGroup(), Layer() { }
+    region_t() = default;
 
     region_t(uint16_t lowKey, uint16_t highKey, uint16_t lowVelocity, uint16_t highVelocity, uint16_t options, uint16_t keyGroup, uint16_t layer)
     {
@@ -117,18 +129,19 @@ public:
     }
 
 public:
-    uint16_t LowKey;        // Key range
-    uint16_t HighKey;
-    uint16_t LowVelocity;   // Velocity range
-    uint16_t HighVelocity;
-    uint16_t Options;       // Synthesis options
-    uint16_t KeyGroup;      // Key group for a drum instrument
-    uint16_t Layer;         // Editing layer
+    uint16_t LowKey       = 0; // Key range
+    uint16_t HighKey      = 0;
+    uint16_t LowVelocity  = 0; // Velocity range
+    uint16_t HighVelocity = 0;
+    uint16_t Options      = 0; // Synthesis options
+    uint16_t KeyGroup     = 0; // Key group for a drum instrument
+    uint16_t Layer        = 0; // Editing layer
 
     wave_sample_t WaveSample;
     wave_link_t WaveLink;
 
     std::vector<articulator_t> Articulators;
+    bool HasArticulationList = false; // Distinguishes an absent LIST from an explicitly empty LIST.
 
     static const uint16_t F_RGN_OPTION_SELFNONEXCLUSIVE = 0x0001; // If a second Note-On of the same note is received by the synthesis engine, then the second note will be played as well as the first.
 };
@@ -139,20 +152,26 @@ public:
 class instrument_t
 {
 public:
-    instrument_t() noexcept : BankMSB(), BankLSB(), Program(), IsPercussion(false) { }
+    instrument_t() = default;
 
 public:
     std::string Name;
 
-    uint8_t BankMSB; // CC0
-    uint8_t BankLSB; // CC32
-    uint8_t Program;
-    bool IsPercussion;
+    uint8_t BankMSB   = 0; // CC0
+    uint8_t BankLSB   = 0; // CC32
+    uint8_t Program   = 0;
+    bool IsPercussion = false;
 
     std::vector<region_t> Regions;
     std::vector<articulator_t> Articulators;
 
     properties_t Properties;
+
+    // Simple region-level replacement policy. DLS2 connection-level merging belongs in the synthesizer.
+    const std::vector<articulator_t> & GetArticulators(const region_t & region) const noexcept
+    {
+        return region.HasArticulationList ? region.Articulators : Articulators;
+    }
 };
 
 /// <summary>
@@ -161,22 +180,24 @@ public:
 class wave_t
 {
 public:
-    wave_t() noexcept : FormatTag(WAVE_FORMAT_PCM), Channels(1), SamplesPerSec(), AvgBytesPerSec(), BlockAlign(), BitsPerSample(16) { }
+    wave_t() = default;
 
 public:
     std::string Name;
 
     // Wave Format
-    uint16_t FormatTag;
-    uint16_t Channels;
-    uint32_t SamplesPerSec;
-    uint32_t AvgBytesPerSec;
-    uint16_t BlockAlign;
+    uint16_t FormatTag      = WAVE_FORMAT_PCM;
+    uint16_t Channels       = 1;
+    uint32_t SamplesPerSec  = 0;
+    uint32_t AvgBytesPerSec = 0;
+    uint16_t BlockAlign     = 0;
 
-    uint16_t BitsPerSample;
+    uint16_t BitsPerSample  = 16;
 
     wave_sample_t WaveSample;
     std::vector<uint8_t> Data;
+
+    uint32_t PoolOffset     = 0; // Offset of the LIST wave chunk relative to the beginning of the wave pool data.
 
     properties_t Properties;
 };
