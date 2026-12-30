@@ -145,9 +145,7 @@ void bank_t::ConvertInstrumentArticulators(const sf::dls::instrument_t & instrum
     std::vector<generator_t> Generators;
     std::vector<modulator_t> Modulators;
 
-    // Convert the instrument articulators, if any.
-    if (!instrument.Articulators.empty())
-        ConvertArticulators(instrument.Articulators, Generators, Modulators);
+    // Instrument articulators are resolved for each region so that region-level articulators can replace them without inheriting conflicting SF2 generators.
 
     // Add a default reverb modulator unless one already exists. (Not defined in the SF2 spec.)
     {
@@ -183,13 +181,15 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
         if (Region.KeyGroup != 0)
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::exclusiveClass, Region.KeyGroup));
 
-        // Convert the region articulators, if any.
-        if (!Region.Articulators.empty())
+        // Convert the effective articulators. An explicitly empty region articulation list overrides the instrument articulators; an absent list inherits them.
+        const auto & Articulators = Region.HasArticulationList ? Region.Articulators : instrument.Articulators;
+
+        if (!Articulators.empty())
         {
             std::vector<generator_t> Generators;
             std::vector<modulator_t> Modulators;
 
-            ConvertArticulators(Region.Articulators, Generators, Modulators);
+            ConvertArticulators(Articulators, Generators, Modulators);
 
             InstrumentGenerators.insert(InstrumentGenerators.end(), Generators.begin(), Generators.end());
             InstrumentModulators.insert(InstrumentModulators.end(), Modulators.begin(), Modulators.end());
