@@ -241,6 +241,7 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) Attenuation));
         }
 
+#ifdef v1
         // Add a Sample Mode generator.
         {
             uint16_t SampleMode = 0; // No loop
@@ -300,6 +301,7 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
 
             int16_t CoarseTune = FineTune / 100;
 
+
             if (CoarseTune != 0)
                 InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) CoarseTune));
 
@@ -313,7 +315,82 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
         if (Region.WaveSample.UnityNote != Wave.WaveSample.UnityNote)
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::overridingRootKey, Region.WaveSample.UnityNote));
 
-        InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID));                                             // Must be the last generator.
+        InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID)); // Must be the last generator.
+#else // Implemented consistent wsmp loop and tuning handling.
+        // Use the effective region wave sample, which already includes wave-level inheritance.
+        const auto & WaveSample = Region.WaveSample.IsInitialized() ? Region.WaveSample : Wave.WaveSample;
+
+        // Add a Sample Mode generator.
+        {
+            uint16_t SampleMode = 0; // No loop
+
+            if (!WaveSample.Loops.empty())
+            {
+                const auto & Loop = WaveSample.Loops[0];
+
+                if (Loop.Type == dls::wave_sample_loop_t::WLOOP_TYPE_FORWARD)
+                    SampleMode = 1; // Loop
+                else
+                if (Loop.Type == dls::wave_sample_loop_t::WLOOP_TYPE_RELEASE)
+                    SampleMode = 3; // Loop and play till the end in release phase
+            }
+
+            if (SampleMode != 0)
+            {
+                InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleModes, SampleMode));
+
+                // Adjust the loop if necessary. The sample header uses the wave loop, or the start and end of the sample when no wave-level loop is present.
+                const auto & DstLoop = WaveSample.Loops[0];
+                const int64_t SampleFrames = (Wave.FormatTag == WAVE_FORMAT_PCM && Wave.BitsPerSample == 16) ? (int64_t) Wave.Data.size() / sizeof(int16_t) : (int64_t) Wave.Data.size();
+
+                if ((SampleFrames < 2) || (DstLoop.Length == 0) || (DstLoop.Start >= (uint64_t) SampleFrames) || (DstLoop.Length > (uint64_t) SampleFrames - DstLoop.Start))
+                    throw sf::exception("Invalid region sample loop");
+
+                const int64_t SrcStart = !Wave.WaveSample.Loops.empty() ? Wave.WaveSample.Loops[0].Start : 0;
+                const int64_t SrcEnd = !Wave.WaveSample.Loops.empty() ? (int64_t) Wave.WaveSample.Loops[0].Start + Wave.WaveSample.Loops[0].Length : SampleFrames - 1;
+
+                const int64_t StartDiff = (int64_t) DstLoop.Start - SrcStart;
+                const int64_t EndDiff = (int64_t) DstLoop.Start + DstLoop.Length - SrcEnd;
+
+                const auto AddLoopOffset = [this](int64_t Difference, GeneratorOperator coarseOperator, GeneratorOperator fineOperator)
+                {
+                    const int64_t CoarseOffset = Difference / 32768;
+                    const int64_t FineOffset = Difference % 32768;
+
+                    if ((CoarseOffset < INT16_MIN) || (CoarseOffset > INT16_MAX))
+                        throw sf::exception("Sample loop offset exceeds SF2 limits");
+
+                    if (CoarseOffset != 0)
+                        InstrumentGenerators.push_back(sf::generator_t(coarseOperator, (uint16_t) (int16_t) CoarseOffset));
+
+                    if (FineOffset != 0)
+                        InstrumentGenerators.push_back(sf::generator_t(fineOperator, (uint16_t) (int16_t) FineOffset));
+                };
+
+                AddLoopOffset(StartDiff, GeneratorOperator::startloopAddrsCoarseOffset, GeneratorOperator::startloopAddrsOffset);
+                AddLoopOffset(EndDiff, GeneratorOperator::endloopAddrsCoarseOffset, GeneratorOperator::endloopAddrsOffset);
+            }
+        }
+
+        // Adjust the tuning if necessary.
+        {
+            const int32_t FineTune = (WaveSample.IsInitialized() ? WaveSample.FineTune : 0) - (Wave.WaveSample.IsInitialized() ? Wave.WaveSample.FineTune : 0);
+            const int32_t CoarseTune = FineTune / 100;
+            const int32_t Remainder = FineTune % 100;
+
+            if (CoarseTune != 0)
+                InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) (int16_t) CoarseTune));
+
+            if (Remainder != 0)
+                InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::fineTune, (uint16_t) (int16_t) Remainder));
+        }
+
+        // Adjust the root key if necessary.
+        if (WaveSample.IsInitialized() && (WaveSample.UnityNote != Wave.WaveSample.UnityNote))
+            InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::overridingRootKey, WaveSample.UnityNote));
+
+        InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID)); // Must be the last generator.
+#endif
     }
 }
 
