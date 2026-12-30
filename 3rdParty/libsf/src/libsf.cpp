@@ -6,10 +6,12 @@
 #include "libsf.h"
 
 #include "SF2.h"
+#include "DLS.h"
 #include "Definitions.h"
 
 #include <mmreg.h>
 
+#include <cstdint>
 #include <set>
 
 using namespace sf;
@@ -18,10 +20,6 @@ using namespace sf;
 #define SF_DLS_ADD_DEFAULT_EFFECTS
 
 #pragma once
-
-#include "DLS.h"
-
-#include <cstdint>
 
 namespace sf
 {

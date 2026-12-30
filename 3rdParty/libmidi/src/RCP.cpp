@@ -16,6 +16,7 @@
 
 namespace rcp
 {
+
 constexpr uint8_t MCMD_INI_EXCLUDE  = 0x00; // Exclude initial command
 constexpr uint8_t MCMD_INI_INCLUDE  = 0x01; // Include initial command
 constexpr uint8_t MCMD_RET_DATASIZE = 0x02; // Return number of data bytes
@@ -1537,17 +1538,18 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
     #ifdef _RCP_VERBOSE
         std::println("Track {:02X}, \"{}\"", TrackId, Text);
+
+        std::println("    Rhythm Mode: {:02X}, Src Channel: {:02X}, Dst Channel: {:02X}, Transposition: {:4}, Start Tick: {:6}, Mute Mode: {:02X}", RhythmMode, SrcChannel, DstChannel, Transposition, StartTick, MuteMode);
+
+        // For MuteMode, 0x00 == off, 0x01 == on. Others are undefined.
+        if ((MuteMode != 0x00) && (MuteMode != 0x01))
+            std::println("Warning: Track {:2}: Unknown Mute Mode 0x{:02X}.", TrackId, MuteMode);
+
+        // For RhythmMode, values 0 (melody channel) and 0x80 (rhythm channel) are common. Some songs use different values, but the actual meaning of the value is unknown.
+        if ((RhythmMode != 0) && (RhythmMode != 0x80))
+            std::println("Warning: Track {:2}: Unknown Rhythm Mode 0x{:02X}.", TrackId, RhythmMode);
+    #endif
     }
-    std::println("    Rhythm Mode: {:02X}, Src Channel: {:02X}, Dst Channel: {:02X}, Transposition: {:4}, Start Tick: {:6}, Mute Mode: {:02X}", RhythmMode, SrcChannel, DstChannel, Transposition, StartTick, MuteMode);
-
-    // For MuteMode, 0x00 == off, 0x01 == on. Others are undefined.
-    if ((MuteMode != 0x00) && (MuteMode != 0x01))
-        std::println("Warning: Track {:2}: Unknown Mute Mode 0x{:02X}.", TrackId, MuteMode);
-
-    // For RhythmMode, values 0 (melody channel) and 0x80 (rhythm channel) are common. Some songs use different values, but the actual meaning of the value is unknown.
-    if ((RhythmMode != 0) && (RhythmMode != 0x80))
-        std::println("Warning: Track {:2}: Unknown Rhythm Mode 0x{:02X}.", TrackId, RhythmMode);
-#endif
 
     // Write the track setup.
     {
