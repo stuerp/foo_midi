@@ -5,6 +5,9 @@
     <ClCompile Include="src\pch.cpp" />
     <ClCompile Include="src\Support.cpp" />
     <ClCompile Include="src\Stream.cpp" />
+    <ClCompile Include="src\Win32.cpp" />
+    <ClCompile Include="src\NLS.cpp" />
+    <ClCompile Include="src\Debug.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Encoding.h" />
@@ -20,8 +23,13 @@
     <ClInclude Include="include\Strings.h" />
     <ClInclude Include="include\Stream.h" />
     <ClInclude Include="include\Exception.h" />
-    <ClInclude Include="include\CriticalSection.h" />
     <ClInclude Include="include\Enum.h" />
+    <ClInclude Include="include\Win32.h" />
+    <ClInclude Include="include\NLS.h" />
+    <ClInclude Include="include\Chrono.h" />
+    <ClInclude Include="include\Error.h" />
+    <ClInclude Include="include\Toggle.h" />
+    <ClInclude Include="include\Debug.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".editorconfig" />

@@ -167,7 +167,7 @@ void InputEvents::AddGesture(clap_id paramId, uint32_t time, bool isBegin)
     evt->header.size     = sizeof(clap_event_param_gesture_t);
     evt->header.time     = time;
     evt->header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-    evt->header.type     = isBegin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END;
+    evt->header.type     = (uint16_t) (isBegin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END);
     evt->header.flags    = 0;
 
     evt->param_id = paramId;

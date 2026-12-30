@@ -267,26 +267,76 @@ void ExamineFile(const fs::path & filePath) noexcept
                     {
                         case 0x00: Description = "Registered Per-Note Controller"; break;
                         case 0x10: Description = "Assignable Per-Note Controller"; break;
+
                         case 0x20: Description = "Registered Controller (RPN)"; break;
                         case 0x30: Description = "Assignable Controller (NRPN)"; break;
+
                         case 0x40: Description = "Relative Registered Controller (RPN)"; break;
                         case 0x50: Description = "Relative Assignable Controller (NRPN)"; break;
-                        case 0x60: Description = "Per-Note Pitch Bend"; break;
 
-                        case 0x80: Description = "Note Off"; break;
-                        case 0x90: Description = "Note On"; break;
-                        case 0xA0: Description = "Poly Pressure"; break;
-                        case 0xB0: Description = "Control"; break;
+                        case 0x60:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Per-Note Pitch Bend: Channel %u, Note %u, Value %u", Packet.Data[1] & 0x0F, Packet.Data[2], (uint32_t) ((Packet.Data[4] << 24) | (Packet.Data[5] << 16) | (Packet.Data[6] << 8) | Packet.Data[7]));
+                            break;
+                        }
+
+                        case 0x80:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Note Off %u, Velocity %u, Attribute 0x%02X", Packet.Data[2], Packet.Data[4], Packet.Data[3]);
+                            break;
+                        }
+
+
+                        case 0x90:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Note On %u, Velocity %u, Attribute 0x%02X", Packet.Data[2], Packet.Data[4], Packet.Data[3]);
+                            break;
+                        }
+
+                        case 0xA0:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Poly Pressure: Note %u, Value %u", Packet.Data[2], (uint32_t) ((Packet.Data[4] << 24) | (Packet.Data[5] << 16) | (Packet.Data[6] << 8) | Packet.Data[7]));
+                            break;
+                        }
+
+                        case 0xB0:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Control Change: Controller %u, Value %u", Packet.Data[2], (uint32_t) ((Packet.Data[4] << 24) | (Packet.Data[5] << 16) | (Packet.Data[6] << 8) | Packet.Data[7]));
+                            break;
+                        }
+
                         case 0xC0:
                         {
                             Description.resize(256);
-                            ::sprintf_s(Description.data(), Description.size(), "Program Change: Bank Valid: %u, Program 0x%02X, Bank MSB 0x%02X, Bank LSB 0x%02X", Packet.Data[3], Packet.Data[4], Packet.Data[6], Packet.Data[7]);
+                            ::sprintf_s(Description.data(), Description.size(), "Program Change: Channel %u,  Bank Valid: 0x%02X, Program %u, CC0 %u, CC32 %u", Packet.Data[1] & 0x0F, Packet.Data[3], Packet.Data[4], Packet.Data[6], Packet.Data[7]);
                             break;
                         }
-                        case 0xD0: Description = "Channel Pressure"; break;
-                        case 0xE0: Description = "Pitch Bend"; break;
 
-                        case 0xF0: Description = "Per-Note Management"; break;
+                        case 0xD0:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Channel Pressure: Channel %u, Value %u", Packet.Data[1] & 0x0F, (uint32_t) ((Packet.Data[4] << 24) | (Packet.Data[5] << 16) | (Packet.Data[6] << 8) | Packet.Data[7]));
+                            break;
+                        }
+
+                        case 0xE0:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Pitch Bend: Channel %u, Value %u", Packet.Data[1] & 0x0F, (uint32_t) ((Packet.Data[4] << 24) | (Packet.Data[5] << 16) | (Packet.Data[6] << 8) | Packet.Data[7]));
+                            break;
+                        }
+
+                        case 0xF0:
+                        {
+                            Description.resize(256);
+                            ::sprintf_s(Description.data(), Description.size(), "Per-Note Management: Channel %u, Note %u, Flags 0x%02X", Packet.Data[1] & 0x0F, Packet.Data[2], Packet.Data[3]);
+                            break;
+                        }
                     }
 
                     ::printf(" MIDI 2.0 Channel Voice, Group %u, Channel %u, %s", Group, Channel, Description.c_str());

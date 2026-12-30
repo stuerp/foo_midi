@@ -1,10 +1,12 @@
 
-/** $VER: RCP.cpp (2026.12.02) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
+/** $VER: RCP.cpp (2026.12.30) P. Stuer - Based on Valley Bell's rpc2mid (https://github.com/ValleyBell/MidiConverters). **/
 
 #include "pch.h"
 
 #include <array>
 #include <filesystem>
+#include <format>
+#include <print>          // C++23 std::print / std::println
 
 #include "RCP.h"
 
@@ -467,7 +469,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
         throw std::runtime_error("Unknown RCP file type");
 
 #ifdef _RCP_VERBOSE
-    ::printf("RCP version %u\n\n", RCP._Version);
+    std::println("RCP version {}\n", RCP._Version);
 #endif
 
     size_t Offset = 0;
@@ -549,7 +551,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
             if (TrackOffset >= rcpData.size())
             {
             #ifdef _RCP_VERBOSE
-                ::printf("%04X: Warning: Insufficient track data.\n", (int) TrackOffset);
+                std::println("{:04X}: Warning: Insufficient track data.", (int) TrackOffset);
             #endif
 
                 RCP._TrackCount = n;
@@ -596,8 +598,10 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
 
                 CM6.Initialize(Data);
 
+                std::string Text(RCP._CM6FileName.Data, RCP._CM6FileName.Len);
+
                 #ifdef _RCP_VERBOSE
-                ::wprintf(L"Using CM6 %s control file \"%.*hs\".\n", ((CM6.DeviceType != 0) ? L"CM-64" : L"MT-32"), RCP._CM6FileName.Len, RCP._CM6FileName.Data);
+                std::println("Using CM6 {} control file \"{}\".", ((CM6.DeviceType != 0) ? "CM-64" : "MT-32"), Text);
                 #endif
                 ControlTrackCount++;
             }
@@ -622,8 +626,10 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
 
                 GSD1.Initialize(Data);
 
+                const std::string FileName(RCP._GSD1FileName.Data, RCP._GSD1FileName.Len);
+
                 #ifdef _RCP_VERBOSE
-                ::printf("Using GSD control file \"%.*hs\".\n", RCP._GSD1FileName.Len, RCP._GSD1FileName.Data);
+                std::println("Using GSD control file \"{}\".", FileName);
                 #endif
                 ControlTrackCount++;
             }
@@ -648,8 +654,10 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
 
                 GSD2.Initialize(Data);
 
+                const std::string FileName(RCP._GSD2FileName.Data, RCP._GSD2FileName.Len);
+
                 #ifdef _RCP_VERBOSE
-                ::printf("Using GSD control file \"%.*hs\" for port B.\n", RCP._GSD2FileName.Len, RCP._GSD2FileName.Data);
+                std::println("Using GSD control file \"{}\" for port B.", FileName);
                 #endif
                 ControlTrackCount++;
             }
@@ -661,7 +669,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
     }
 
     #ifdef _RCP_VERBOSE
-    ::puts("Converting...");
+    std::println("Converting...");
     #endif
 
     midi_stream_t MIDIStream(0x20000);
@@ -673,7 +681,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
 
     // Write the conductor track.
     {
-        ::puts("Creating conductor track...");
+        std::println("Creating conductor track...");
 
         MIDIStream._TickCount = 0;
 
@@ -706,7 +714,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
             MIDIStream.WriteMetaEvent(midi::SetTempo, Tempo, 3);
 
             #ifdef _RCP_VERBOSE
-            ::printf("Tempo: %u bpm, %u ticks.\n", RCP._Tempo, Tempo);
+            std::println("Tempo: {} bpm, {} ticks.", RCP._Tempo, Tempo);
             #endif
         }
 
@@ -717,7 +725,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
             MIDIStream.WriteMetaEvent(midi::TimeSignature, Temp, 4);
 
             #ifdef _RCP_VERBOSE
-            ::printf("Time signature: %u/%u.\n", RCP._BPMNumerator, RCP._BPMDenominator);
+            std::println("Time signature: {}/{}.", RCP._BPMNumerator, RCP._BPMDenominator);
             #endif
         }
 
@@ -727,7 +735,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
             MIDIStream.WriteMetaEvent(midi::KeySignature, Temp, 2);
 
             #ifdef _RCP_VERBOSE
-            ::printf("Key signature: %u.\n", RCP._KeySignature);
+            std::println("Key signature: {}.", RCP._KeySignature);
             #endif
         }
 
@@ -835,17 +843,17 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
             Offset += DataSize;
 
         #ifdef _RCP_VERBOSE
-            ::printf("%04X: User SysEx \"%s\",", (int) SyxOffset, msc::TextToUTF8(SysEx.Name.Data, SysEx.Name.Len).c_str());
+            std::println("{:04X}: User SysEx \"{}\",", (int) SyxOffset, msc::TextToUTF8(SysEx.Name.Data, SysEx.Name.Len));
 
             if (SysEx.Size != 0)
             {
                 for (size_t i = 0; i < SysEx.Size; ++i)
-                    ::printf(" %02X", SysEx.Data[i]);
+                    std::println(" {:02X}", SysEx.Data[i]);
 
-                ::putchar('\n');
+                std::println();
             }
             else
-                ::puts(" Empty");
+                std::println(" Empty");
         #endif
         }
     }
@@ -863,12 +871,12 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
         RunningTime = (RunningTime + TicksPerBar - 1) / TicksPerBar * TicksPerBar;
 
     #ifdef _RCP_VERBOSE
-        ::printf("Initial timestamp: %u ticks (%u bars)\n", RunningTime, RunningTime / TicksPerBar);
+        std::println("Initial timestamp: {} ticks ({} bars)", RunningTime, RunningTime / TicksPerBar);
     #endif
     }
     #ifdef _RCP_VERBOSE
     else
-        ::printf("Initial timestamp: %u ticks\n", RunningTime);
+        std::println("Initial timestamp: {} ticks", RunningTime);
     #endif
 
     for (auto & RCPTrack : RCPTracks)
@@ -887,7 +895,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
         {
         // Assume that early EOF is not an error.
         #ifdef _RCP_VERBOSE
-            ::puts("Warning: Early end-of-track.");
+            std::println("Warning: Early end-of-track.");
         #endif
         }
 
@@ -901,7 +909,7 @@ void converter_t::ConvertSequence(const std::vector<uint8_t> & rcpData, std::vec
     MIDIStream.Reset();
     MIDIStream.WriteMIDIHeader(1, (uint16_t) (1 + ControlTrackCount + RCP._TrackCount), RCP._TicksPerQuarter);
 
-    ::puts("Done.");
+    std::println("Done.");
 }
 
 /// <summary>
@@ -917,7 +925,7 @@ void converter_t::ConvertControl(const std::vector<uint8_t> & ctrlData, std::vec
         CM6File.Initialize(ctrlData);
 
     #ifdef _RCP_VERBOSE
-        ::printf("CM6 control file, %s mode.\n", (CM6File.DeviceType != 0) ? "CM-64" : "MT-32");
+        std::println("CM6 control file, {} mode.", (CM6File.DeviceType != 0) ? "CM-64" : "MT-32");
     #endif
     }
     else
@@ -926,7 +934,7 @@ void converter_t::ConvertControl(const std::vector<uint8_t> & ctrlData, std::vec
         GSDFile.Initialize(ctrlData);
 
     #ifdef _RCP_VERBOSE
-        ::printf("GSD control file\n");
+        std::println("GSD control file");
     #endif
     }
     else
@@ -1147,7 +1155,7 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
         {
             #ifdef _RCP_VERBOSE
             if (LoopTicks > 0 && (verbose & 0x02))
-                ::printf("Track %u: Ignoring micro-loop (%u ticks).\n", i, LoopTicks);
+                std::println("Track {}: Ignoring micro-loop ({} ticks).", i, LoopTicks);
             #endif
             continue;
         }
@@ -1165,7 +1173,7 @@ uint16_t converter_t::BalanceTrackTimes(std::vector<track_t> & tracks, uint32_t 
 
             #ifdef _RCP_VERBOSE
             if (verbose & 0x01)
-                ::printf("Track %u: Extended loop to %u times.\n", i, RCPTrack.LoopCount);
+                std::println("Track {}: Extended loop to {} times.", i, RCPTrack.LoopCount);
             #endif
         }
 
@@ -1212,7 +1220,7 @@ void rcp_t::ParseTrack(const uint8_t * data, size_t size, size_t offset, track_t
         throw std::runtime_error("Insufficient data to read track");
 
 #ifdef _RCP_VERBOSE
-    ::printf("%04X: Track begin\n", (int) offset);
+    std::println("{:04X}: Track begin", (int) offset);
 #endif
 
     const size_t TrackHead = offset;
@@ -1398,7 +1406,7 @@ void rcp_t::ParseTrack(const uint8_t * data, size_t size, size_t offset, track_t
                     if (MeasureOffsets.size() >= 0x8000)
                     {
                     #ifdef _RCP_VERBOSE
-                        ::printf("Warning: too many measures in track.\n");
+                        std::println("Warning: too many measures in track.");
                     #endif
 
                         StopTrackProcessing = true;
@@ -1459,7 +1467,7 @@ void rcp_t::ParseTrack(const uint8_t * data, size_t size, size_t offset, track_t
     }
 
 #ifdef _RCP_VERBOSE
-    ::printf("%04X: Track End: %d measures, %d ticks.\n\n", (int) offset, (int) MeasureOffsets.size(), track->Duration);
+    std::println("{:04X}: Track End: {} measures, {} ticks.\n", (int) offset, (int) MeasureOffsets.size(), track->Duration);
 #endif
 }
 
@@ -1524,17 +1532,21 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
     Offset += 0x2A; // Skip the track header.
 
-#ifdef _RCP_VERBOSE
-    ::printf("Track %02X, \"%.*s\"\n", TrackId, TrackName.Len, TrackName.Data);
-    ::printf("    Rhythm Mode: %02X, Src Channel: %02X, Dst Channel: %02X, Transposition: %4d, Start Tick: %6d, Mute Mode: %02X \n", RhythmMode, SrcChannel, DstChannel, Transposition, StartTick, MuteMode);
+    {
+        const std::string Text(TrackName.Data, TrackName.Len);
+
+    #ifdef _RCP_VERBOSE
+        std::println("Track {:02X}, \"{}\"", TrackId, Text);
+    }
+    std::println("    Rhythm Mode: {:02X}, Src Channel: {:02X}, Dst Channel: {:02X}, Transposition: {:4}, Start Tick: {:6}, Mute Mode: {:02X}", RhythmMode, SrcChannel, DstChannel, Transposition, StartTick, MuteMode);
 
     // For MuteMode, 0x00 == off, 0x01 == on. Others are undefined.
     if ((MuteMode != 0x00) && (MuteMode != 0x01))
-        ::printf("Warning: Track %2u: Unknown Mute Mode 0x%02X.\n", TrackId, MuteMode);
+        std::println("Warning: Track {:2}: Unknown Mute Mode 0x{:02X}.", TrackId, MuteMode);
 
     // For RhythmMode, values 0 (melody channel) and 0x80 (rhythm channel) are common. Some songs use different values, but the actual meaning of the value is unknown.
     if ((RhythmMode != 0) && (RhythmMode != 0x80))
-        ::printf("Warning: Track %2u: Unknown Rhythm Mode 0x%02X.\n", TrackId, RhythmMode);
+        std::println("Warning: Track {:2}: Unknown Rhythm Mode 0x{:02X}.", TrackId, RhythmMode);
 #endif
 
     // Write the track setup.
@@ -1677,7 +1689,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                 if ((CmdDuration > 0) && (DstChannel != 0xFF))
                 {
                 #ifdef _RCP_VERBOSE
-                    ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Note On %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, Duration, Code, CmdP2);
+                    std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Note On {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, Duration, Code, CmdP2);
                 #endif
 
                     midiStream.WriteEvent(midi::NoteOn, Code, CmdP2);
@@ -1705,12 +1717,14 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Add User SysEx \"%.*s\",", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), us.Name.Len, us.Name.Data);
+                            std::string Text(us.Name.Data, us.Name.Len);
+
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Add User SysEx \"{}\",", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), Text);
 
                             for (uint16_t i = 0; i < Size; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1721,7 +1735,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             midiStream.WriteEvent(midi::SysEx, Temp, Size);
                         #ifdef _RCP_VERBOSE
                         else
-                            ::printf("Warning: Track %2u, 0x%04X: Using empty User SysEx command %u.\n", TrackId, (int) CmdOffset, CmdType & 0x07);
+                            std::println("Warning: Track {:2}, 0x{:04X}: Using empty User SysEx command {}.", TrackId, (int) CmdOffset, CmdType & 0x07);
                         #endif
                         break;
                     }
@@ -1742,12 +1756,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Send SysEx,", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Send SysEx,", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < Size; ++i)
-                                ::printf(" %02X", Buffer[i]);
+                                std::print(" {:02X}", Buffer[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1785,12 +1799,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 6; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1813,12 +1827,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 6; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1842,12 +1856,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 6; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1861,7 +1875,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         XGParameters[3] = CmdP2;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha XG base address %02X %02X", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha XG base address {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
                         break;
                     }
@@ -1872,7 +1886,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         XGParameters[1] = CmdP2;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha XG device data %02X %02X", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha XG device data {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
                         break;
                     }
@@ -1891,12 +1905,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha XG SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha XG SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 8; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1920,12 +1934,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Yamaha XG SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Yamaha XG SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 8; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1947,12 +1961,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Roland MKS-7 SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Roland MKS-7 SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 6; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -1966,7 +1980,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         GSParameters[3] = CmdP2;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Roland GS base address %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Roland GS base address {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
                         break;
                     }
@@ -1997,12 +2011,12 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                         #ifdef _RCP_VERBOSE
                         {
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Roland GS SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::print("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Roland GS SysEx", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
 
                             for (uint16_t i = 0; i < 10; ++i)
-                                ::printf(" %02X", Temp[i]);
+                                std::print(" {:02X}", Temp[i]);
 
-                            ::putchar('\n');
+                            std::println();
                         }
                         #endif
 
@@ -2016,7 +2030,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         GSParameters[1] = CmdP2;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Roland GS device %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Roland GS device {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
                         break;
                     }
@@ -2027,7 +2041,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Set XG instrument (Control Change 20 %02X, Program Change %02X 00)\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP2, CmdP1);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Set XG instrument (Control Change 20 {:02X}, Program Change {:02X} 00)", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP2, CmdP1);
                     #endif
 
                         midiStream.WriteEvent(midi::ControlChange, 0x20, CmdP2);
@@ -2041,7 +2055,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Set GS instrument (Control Change 00 %02X, Program Change %02X 00)\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP2, CmdP1);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Set GS instrument (Control Change 00 {:02X}, Program Change {:02X} 00)", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP2, CmdP1);
                     #endif
 
                         midiStream.WriteEvent(midi::ControlChange, 0x00, CmdP2);
@@ -2051,7 +2065,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                     case 0xE5: // Key Scan
                     {
-                        ::printf("Warning: Track %2u, 0x%04X: Key Scan command found.\n", TrackId, (int) CmdOffset);
+                        std::println("Warning: Track {:2}, 0x{:04X}: Key Scan command found.", TrackId, (int) CmdOffset);
                         break;
                     }
 
@@ -2074,7 +2088,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             SrcChannel = (uint8_t) (CmdP1 & 0x0F); // channel ID
 
                         #ifdef _RCP_VERBOSE
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Set MIDI channel (MIDI Port %02X, Channel Prefix %02X)\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), DstChannel, SrcChannel);
+                            std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Set MIDI channel (MIDI Port {:02X}, Channel Prefix {:02X})", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), DstChannel, SrcChannel);
                         #endif
 
                             midiStream.WriteMetaEvent(midi::MIDIPort,      &DstChannel, 1);
@@ -2089,7 +2103,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                     {
                     #ifdef _RCP_VERBOSE
                         if (CmdP2 != 0)
-                            ::printf("Warning: Track %2u, 0x%04X: Ignoring gradual tempo change. Speed 0x40, P2 = 0x%02X.\n", TrackId, (int) CmdOffset, CmdP2);
+                            std::println("Warning: Track {:2}, 0x{:04X}: Ignoring gradual tempo change. Speed 0x40, P2 = 0x{:02X}.", TrackId, (int) CmdOffset, CmdP2);
                     #endif
 
                         if (CmdP1 == 0)
@@ -2098,7 +2112,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         const uint32_t Ticks = BPM2Ticks(_Tempo, CmdP1);
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Set tempo to %u bpm / %u ticks.\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), _Tempo, Ticks);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Set tempo to {} bpm / {} ticks.", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), _Tempo, Ticks);
                     #endif
 
                         midiStream.WriteMetaEvent(midi::SetTempo, Ticks, 3u);
@@ -2111,7 +2125,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Channel Pressure %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Channel Pressure {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1);
                     #endif
 
                         midiStream.WriteEvent(midi::ChannelPressure, CmdP1, 0);
@@ -2124,7 +2138,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Control Change %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Control Change {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
 
                         midiStream.WriteEvent(midi::ControlChange, CmdP1, CmdP2);
@@ -2139,7 +2153,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         if (CmdP1 < 0x80)
                         {
                         #ifdef _RCP_VERBOSE
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Program Change %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1);
+                            std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Program Change {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1);
                         #endif
 
                             midiStream.WriteEvent(midi::ProgramChange, CmdP1, 0);
@@ -2148,7 +2162,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         if ((CmdP1 < 0xC0) && (SrcChannel >= 1 && SrcChannel < 9))
                         {
                         #ifdef _RCP_VERBOSE
-                            ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: MT-32 instrument change\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                            std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: MT-32 instrument change", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
                         #endif
 
                             // Set MT-32 instrument from user bank used by RCP files from Granada X68000.
@@ -2170,7 +2184,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Key Pressure %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Key Pressure {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
 
                         midiStream.WriteEvent(midi::KeyPressure, CmdP1, CmdP2);
@@ -2183,7 +2197,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             break;
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Pitch Bend Change %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Pitch Bend Change {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), CmdP1, CmdP2);
                     #endif
 
                         midiStream.WriteEvent(midi::PitchBendChange, CmdP1, CmdP2);
@@ -2195,7 +2209,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         RCP2MIDIKeySignature((uint8_t) CmdP0, Temp);
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Key Signature %02X %02X\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), Temp[0], Temp[1]);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Key Signature {:02X} {:02X}", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), Temp[0], Temp[1]);
                     #endif
 
                         midiStream.WriteMetaEvent(midi::KeySignature, Temp, 2);
@@ -2215,7 +2229,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         Size = GetTrimmedLength((char *) Buffer.data(), Size, ' ', false);
 
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Meta Data Text \"%s\"\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), msc::TextToUTF8((const char *) Buffer.data(), Size).c_str());
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Meta Data Text \"{}\"", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration(), msc::TextToUTF8((const char *) Buffer.data(), Size).c_str());
                     #endif
 
                         midiStream.WriteMetaEvent(midi::Text, Buffer.data(), Size);
@@ -2227,7 +2241,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                     case 0xF7: // Continuation of previous command
                     {
                     #ifdef _RCP_VERBOSE
-                        ::printf("Warning: Track %2u, 0x%04X: Unexpected continuation command.\n", TrackId, (int) CmdOffset);
+                        std::println("Warning: Track {:2}, 0x{:04X}: Unexpected continuation command.", TrackId, (int) CmdOffset);
                     #endif
                         break;
                     }
@@ -2247,7 +2261,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                                 if ((Loops[LoopIndex].Count < 0x80) && (DstChannel != 0xFF))
                                 {
                                 #ifdef _RCP_VERBOSE
-                                    ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Loop End\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                                    std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Loop End", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
                                 #endif
 
                                     midiStream.WriteEvent(midi::ControlChange, 0x6F, (uint8_t) Loops[LoopIndex].Count); // Encode the loop counter in the meta event.
@@ -2280,7 +2294,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         else
                         {
                         #ifdef _RCP_VERBOSE
-                            ::printf("Warning: Track %2u, 0x%04X: Loop End without Loop Begin.\n", TrackId, (int) CmdOffset);
+                            std::println("Warning: Track {:2}, 0x{:04X}: Loop End without Loop Begin", TrackId, (int) CmdOffset);
                         #endif
 
                             if (_Options.WriteBarMarkers)
@@ -2305,7 +2319,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                             if (Offset == track->LoopStartOffs && DstChannel != 0xFF)
                             {
                             #ifdef _RCP_VERBOSE
-                                ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Loop Begin\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                                std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Loop Begin", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
                             #endif
 
                                 midiStream.WriteEvent(midi::ControlChange, 0x6F, 0);
@@ -2319,7 +2333,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         }
                     #ifdef _RCP_VERBOSE
                         else
-                            ::printf("Error: Track %u, 0x%04X: Trying to do more than 8 nested loops.\n", TrackId, (int) CmdOffset);
+                            std::println("Error: Track {}, 0x{:04X}: Trying to do more than 8 nested loops.", TrackId, (int) CmdOffset);
                     #endif
 
                         CmdP0 = 0;
@@ -2373,7 +2387,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                                 if (MeasureIndex >= MeasureOffsets.size())
                                 {
                                 #ifdef _RCP_VERBOSE
-                                    ::printf("Warning: Track %2u, 0x%04X: Trying to repeat invalid bar %u. Max %u bars.\n", TrackId, (int) CmdOffset, MeasureIndex, (int) MeasureOffsets.size());
+                                    std::println("Warning: Track {:2}, 0x{:04X}: Trying to repeat invalid bar {}. Max {} bars.", TrackId, (int) CmdOffset, MeasureIndex, (int) MeasureOffsets.size());
                                 #endif
                                     break;
                                 }
@@ -2396,7 +2410,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                         else
                         {
                         #ifdef _RCP_VERBOSE
-                            ::printf("Warning: Track %2u, 0x%04X: Leaving recursive repeat bar.\n", TrackId, (int) CmdOffset);
+                            std::println("Warning: Track {:2}, 0x{:04X}: Leaving recursive repeat bar.", TrackId, (int) CmdOffset);
                         #endif
                             Offset = ParentOffset;
 
@@ -2467,7 +2481,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
                                 midiStream.WriteEvent(midi::ControlChange, 0x6F, (uint8_t) Loops[LoopIndex].Count); // Encode the loop counter in the meta event.
 
                             #ifdef _RCP_VERBOSE
-                                ::printf("    %04X: %02X %04X %02X %02X %04X | %08X: Loop Begin (RPG Maker)\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
+                                std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} | {:08X}: Loop Begin (RPG Maker)", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration, midiStream.GetDuration());
                             #endif
                             }
 
@@ -2489,7 +2503,7 @@ void rcp_t::ConvertTrack(const uint8_t * data, size_t size, size_t & offset, tra
 
                     default:
                     #ifdef _RCP_VERBOSE
-                        ::printf("    %04X: %02X %04X %02X %02X %04X Unknown command\n", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration);
+                        std::println("    {:04X}: {:02X} {:04X} {:02X} {:02X} {:04X} Unknown command", (int) CmdOffset, CmdType, CmdP0, CmdP1, CmdP2, CmdDuration);
                     #endif
                         break;
                 }
@@ -2692,7 +2706,7 @@ static uint16_t ConvertRCPSysExToMIDISysEx(const uint8_t * srcData, uint16_t src
                 default:
                 {
                 #ifdef _RCP_VERBOSE
-                    ::printf("Warning: Unknown SysEx command 0x%02X found in SysEx data.\n", Data);
+                    std::println("Warning: Unknown SysEx command 0x{:02X} found in SysEx data.", Data);
                 #endif
                     break;
                 }

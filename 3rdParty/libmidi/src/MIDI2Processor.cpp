@@ -1,5 +1,5 @@
 
-/** $VER: MIDIProcessorMIDI2.cpp (2026.05.20) MIDI 2.0 Format (https://midi.org/specs) **/
+/** $VER: MIDI2Processor.cpp (2026.12.30) MIDI 2.0 Format (https://midi.org/specs) **/
 
 #include "pch.h"
 

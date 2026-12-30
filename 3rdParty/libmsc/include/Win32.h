@@ -10,8 +10,14 @@
 
 #include <guiddef.h>
 
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <type_traits>  // std::hash
+#include <utility>      // std::pair
 #include <vector>
-#include <utility> // std::pair
+
+#include "Encoding.h"
 
 namespace msc
 {
@@ -112,6 +118,9 @@ namespace msc
 
     std::wstring GetFullPath(const std::wstring & fileName) noexcept;
     bool OpenFileDialog(HWND hParent, const std::vector<std::pair<std::wstring_view, std::wstring_view>> & filters, uint32_t selectedExtension, const std::wstring_view & defaultExtension, const std::wstring_view & title, const std::wstring_view & directoryPath, std::wstring & filePath) noexcept;
+
+    UINT GetDPI(HWND hWnd) noexcept;
+    UINT GetMonitorDPI(HWND hWnd) noexcept;
 }
 
 // std::hash specialization

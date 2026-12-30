@@ -1,5 +1,5 @@
 
-/** $VER: Tracks.cpp (2025.09.10) P. Stuer **/
+/** $VER: Tracks.cpp (2026.05.25) P. Stuer **/
 
 #include "pch.h"
 
@@ -10,6 +10,9 @@
 #include "SysEx.h"
 
 using namespace midi;
+
+static uint8_t DrumKit = 0;
+static bool IsGS = false;
 
 static uint32_t ProcessEvent(const midi::event_t & event, uint32_t eventTimeInMS, uint32_t time, size_t index) noexcept;
 
@@ -211,6 +214,9 @@ static void ProcessSysEx(const midi::event_t & me) noexcept
     SysEx.Identify();
 
     ::printf(" \"%s\", \"%s\", \"%s\", \"%s\"", SysEx.Manufacturer.c_str(), SysEx.Model.c_str(), SysEx.Command.c_str(), SysEx.Description.c_str());
+
+    if (!IsGS && sysex_t::IsGSSystemOn(me.Data.data(), me.Data.size()))
+        IsGS = true;
 }
 
 /// <summary>
@@ -294,7 +300,17 @@ static uint32_t ProcessEvent(const midi::event_t & event, uint32_t eventTimeInMS
 
         case midi::event_t::event_type_t::ProgramChange:
         {
-            ::printf("Program Change %3d            \"%s\"", event.Data[0], Instruments[event.Data[0]]); break;
+            std::string ProgramName;
+
+            if (event.ChannelNumber != 10)
+                ProgramName = DescribeProgram(event.Data[0]);
+            else
+            {
+                ProgramName = DescribeDrumSet(event.Data[0], IsGS);
+                DrumKit = event.Data[0];
+            }
+
+            ::printf("Program Change %3d            \"%s\"", event.Data[0], ProgramName.c_str()); break;
             break;
         }
 

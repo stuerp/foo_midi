@@ -1,194 +1,1664 @@
 
-/** $VER: Messages.cpp (2026.05.10) P. Stuer **/
+/** $VER: Messages.cpp (2026.05.25) P. Stuer **/
 
 #include "pch.h"
 
 #include "Messages.h"
 
-/// <summary>
-/// Returns true of the input value is in the interval between min and max.
-/// </summary>
-template <class T>
-inline static T InRange(T value, T minValue, T maxValue)
-{
-    return (minValue <= value) && (value <= maxValue);
-}
-
-// General MIDI Level 1 Instrument Families
-const std::vector<const char *> Instruments =
+// General MIDI Level 1 Instruments, Bank 0
+const std::unordered_map<uint8_t, const char *> GM1Bank0 =
 {
     //   1 -  8 Piano
-    "Acoustic Grand Piano",
-    "Bright Acoustic Piano",
-    "Electric Grand Piano",
-    "Honky-tonk Piano",
-    "Electric Piano 1",
-    "Electric Piano 2",
-    "Harpsichord",
-    "Clavi",
+    {   0, "Acoustic Grand Piano" },
+    {   1, "Bright Acoustic Piano" },
+    {   2, "Electric Grand Piano" },
+    {   3, "Honky-tonk Piano" },
+    {   4, "Rhodes Piano" },
+    {   5, "Chorused Piano" },
+    {   6, "Harpsichord" },
+    {   7, "Clavinet" },
 
     //   9 - 16 Chromatic Percussion
-    "Celesta",
-    "Glockenspiel",
-    "Music Box",
-    "Vibraphone",
-    "Marimba",
-    "Xylophone",
-    "Tubular Bells",
-    "Dulcimer",
+    {   8, "Celesta" },
+    {   9, "Glockenspiel" },
+    {  10, "Music Box" },
+    {  11, "Vibraphone" },
+    {  12, "Marimba" },
+    {  13, "Xylophone" },
+    {  14, "Tubular Bells" },
+    {  15, "Dulcimer" },
 
     //  17 - 24 Organ
-    "Drawbar Organ",
-    "Percussive Organ",
-    "Rock Organ",
-    "Church Organ",
-    "Reed Organ",
-    "Accordion",
-    "Harmonica",
-    "Tango Accordion",
+    {  16, "Hammond Organ" },
+    {  17, "Percussive Organ" },
+    {  18, "Rock Organ" },
+    {  19, "Church Organ" },
+    {  20, "Reed Organ" },
+    {  21, "Accordion" },
+    {  22, "Harmonica" },
+    {  23, "Tango Accordion" },
 
     //  25 - 32 Guitar
-    "Acoustic Guitar (nylon)",
-    "Acoustic Guitar (steel)",
-    "Electric Guitar (jazz)",
-    "Electric Guitar (clean)",
-    "Electric Guitar (muted)",
-    "Overdriven Guitar",
-    "Distortion Guitar",
-    "Guitar harmonics",
+    {  24, "Acoustic Guitar (nylon)" },
+    {  25, "Acoustic Guitar (steel)" },
+    {  26, "Electric Guitar (jazz)" },
+    {  27, "Electric Guitar (clean)" },
+    {  28, "Electric Guitar (muted)" },
+    {  29, "Overdriven Guitar" },
+    {  30, "Distortion Guitar" },
+    {  31, "Guitar Harmonics" },
 
     //  33 - 40 Bass
-    "Acoustic Bass",
-    "Electric Bass (finger)",
-    "Electric Bass (pick)",
-    "Fretless Bass",
-    "Slap Bass 1",
-    "Slap Bass 2",
-    "Synth Bass 1",
-    "Synth Bass 2",
+    {  32, "Acoustic Bass" },
+    {  33, "Electric Bass (finger)" },
+    {  34, "Electric Bass (pick)" },
+    {  35, "Fretless Bass" },
+    {  36, "Slap Bass 1" },
+    {  37, "Slap Bass 2" },
+    {  38, "Synth Bass 1" },
+    {  39, "Synth Bass 2" },
 
     //  41 - 48 Strings
-    "Violin",
-    "Viola",
-    "Cello",
-    "Contrabass",
-    "Tremolo Strings",
-    "Pizzicato Strings",
-    "Orchestral Harp",
-    "Timpani",
+    {  40, "Violin" },
+    {  41, "Viola" },
+    {  42, "Cello" },
+    {  43, "Contrabass" },
+    {  44, "Tremolo Strings" },
+    {  45, "Pizzicato Strings" },
+    {  46, "Orchestral Harp" },
+    {  47, "Timpani" },
 
     //  49 - 56 Ensemble
-    "String Ensemble 1",
-    "String Ensemble 2",
-    "SynthStrings 1",
-    "SynthStrings 2",
-    "Choir Aahs",
-    "Voice Oohs",
-    "Synth Voice",
-    "Orchestra Hit",
+    {  48, "String Ensemble 1" },
+    {  49, "String Ensemble 2" },
+    {  50, "SynthStrings 1" },
+    {  51, "SynthStrings 2" },
+    {  52, "Choir Aahs" },
+    {  53, "Voice Oohs" },
+    {  54, "Synth Voice" },
+    {  55, "Orchestra Hit" },
 
     //  57 - 64 Brass
-    "Trumpet",
-    "Trombone",
-    "Tuba",
-    "Muted Trumpet",
-    "French Horn",
-    "Brass Section",
-    "SynthBrass 1",
-    "SynthBrass 2",
+    {  56, "Trumpet" },
+    {  57, "Trombone" },
+    {  58, "Tuba" },
+    {  59, "Muted Trumpet" },
+    {  60, "French Horn" },
+    {  61, "Brass Section" },
+    {  62, "Synth Brass 1" },
+    {  63, "Synth Brass 2" },
 
     //  65 - 72 Reed
-    "Soprano Sax",
-    "Alto Sax",
-    "Tenor Sax",
-    "Baritone Sax",
-    "Oboe",
-    "English Horn",
-    "Bassoon",
-    "Clarinet",
+    {  64, "Soprano Sax" },
+    {  65, "Alto Sax" },
+    {  66, "Tenor Sax" },
+    {  67, "Baritone Sax" },
+    {  68, "Oboe" },
+    {  69, "English Horn" },
+    {  70, "Bassoon" },
+    {  71, "Clarinet" },
 
     //  73 - 80 Pipe
-    "Piccolo",
-    "Flute",
-    "Recorder",
-    "Pan Flute",
-    "Blown Bottle",
-    "Shakuhachi",
-    "Whistle",
-    "Ocarina",
+    {  72, "Piccolo" },
+    {  73, "Flute" },
+    {  74, "Recorder" },
+    {  75, "Pan Flute" },
+    {  76, "Blown Bottle" },
+    {  77, "Shakuhachi" },
+    {  78, "Whistle" },
+    {  79, "Ocarina" },
 
     //  81 - 88 Synth Lead
-    "Lead 1 (square)",
-    "Lead 2 (sawtooth)",
-    "Lead 3 (calliope)",
-    "Lead 4 (chiff)",
-    "Lead 5 (charang)",
-    "Lead 6 (voice)",
-    "Lead 7 (fifths)",
-    "Lead 8 (bass + lead)",
+    {  80, "Lead 1 (square)" },
+    {  81, "Lead 2 (sawtooth)" },
+    {  82, "Lead 3 (calliope lead)" },
+    {  83, "Lead 4 (chiff lead)" },
+    {  84, "Lead 5 (charang)" },
+    {  85, "Lead 6 (voice)" },
+    {  86, "Lead 7 (fifths)" },
+    {  87, "Lead 8 (bass + lead)" },
 
     //  89 - 96 Synth Pad
-    "Pad 1 (new age)",
-    "Pad 2 (warm)",
-    "Pad 3 (polysynth)",
-    "Pad 4 (choir)",
-    "Pad 5 (bowed)",
-    "Pad 6 (metallic)",
-    "Pad 7 (halo)",
-    "Pad 8 (sweep)",
+    {  88, "Pad 1 (new age)" },
+    {  89, "Pad 2 (warm)" },
+    {  90, "Pad 3 (polysynth)" },
+    {  91, "Pad 4 (choir)" },
+    {  92, "Pad 5 (bowed)" },
+    {  93, "Pad 6 (metallic)" },
+    {  94, "Pad 7 (halo)" },
+    {  95, "Pad 8 (sweep)" },
 
     //  97 - 104 Synth Effects
-    "FX 1 (rain)",
-    "FX 2 (soundtrack)",
-    "FX 3 (crystal)",
-    "FX 4 (atmosphere)",
-    "FX 5 (brightness)",
-    "FX 6 (goblins)",
-    "FX 7 (echoes)",
-    "FX 8 (sci-fi)",
+    {  96, "FX 1 (rain)" },
+    {  97, "FX 2 (soundtrack)" },
+    {  98, "FX 3 (crystal)" },
+    {  99, "FX 4 (atmosphere)" },
+    { 100, "FX 5 (brightness)" },
+    { 101, "FX 6 (goblins)" },
+    { 102, "FX 7 (echoes)" },
+    { 103, "FX 8 (sci-fi)" },
 
     // 105 - 112 Ethnic
-    "Sitar",
-    "Banjo",
-    "Shamisen",
-    "Koto",
-    "Kalimba",
-    "Bag pipe",
-    "Fiddle",
-    "Shanai",
+    { 104, "Sitar" },
+    { 105, "Banjo" },
+    { 106, "Shamisen" },
+    { 107, "Koto" },
+    { 108, "Kalimba" },
+    { 109, "Bag pipe" },
+    { 110, "Fiddle" },
+    { 111, "Shanai" },
 
     // 113 - 120 Percussive
-    "Tinkle Bell",
-    "Agogo",
-    "Steel Drums",
-    "Woodblock",
-    "Taiko Drum",
-    "Melodic Tom",
-    "Synth Drum",
-    "Reverse Cymbal",
+    { 112, "Tinkle Bell" },
+    { 113, "Agogo" },
+    { 114, "Steel Drums" },
+    { 115, "Woodblock" },
+    { 116, "Taiko Drum" },
+    { 117, "Melodic Tom" },
+    { 118, "Synth Drum" },
+    { 119, "Reverse Cymbal" },
 
     // 121 - 128 Sound Effects
-    "Guitar Fret Noise",
-    "Breath Noise",
-    "Seashore",
-    "Bird Tweet",
-    "Telephone Ring",
-    "Helicopter",
-    "Applause",
-    "Gunshot",
+    { 120, "Guitar Fret Noise" },
+    { 121, "Breath Noise" },
+    { 122, "Seashore" },
+    { 123, "Bird Tweet" },
+    { 124, "Telephone Ring" },
+    { 125, "Helicopter" },
+    { 126, "Applause" },
+    { 127, "Gunshot" },
 };
 
-const std::unordered_map<uint8_t, const char *> GM1DrumSets =
+// General MIDI Level 2 Instruments, Bank 1
+const std::unordered_map<uint8_t, const char *> GM1Bank1 =
+{
+    { 0, "Wet Acoustic Grand" },
+    { 1, "Wet Bright Acoustic" },
+    { 2, "Wet Electric Grand" },
+    { 3, "Wet Honky-tonk" },
+    { 4, "Detuned Electric Piano 1" },
+    { 5, "Detuned Electric Piano 2" },
+    { 6, "Coupled Harpsichord" },
+    { 7, "Pulse Clavinet" },
+
+    { 11, "Wet Vibraphone" },
+
+    { 14, "Church Bell" },
+
+    { 16, "Detuned Organ 1" },
+    { 17, "Detuned Organ 2" },
+    { 19, "Church Organ 2" },
+    { 20, "Puff Organ" },
+    { 21, "Italian Accordion" },
+
+    { 24, "Ukulele" },
+    { 25, "12-String Guitar" },
+    { 26, "Hawaiian Guitar" },
+    { 27, "Chorus Guitar" },
+    { 28, "Funk Guitar" },
+    { 29, "Guitar Pinch" },
+    { 30, "Feedback Guitar" },
+    { 31, "Guitar Feedback" },
+
+    { 33, "Finger Slap" },
+    { 38, "Synth Bass 101" },
+    { 39, "Synth Bass 4" },
+
+    { 40, "Slow Violin" },
+    { 47, "Yang Qin" },
+
+    { 48, "Orchestra Strings" },
+    { 50, "Synth Strings 3" },
+    { 52, "Choir Aahs 2" },
+    { 53, "Humming" },
+    { 54, "Analog Voice" },
+    { 55, "Bass Hit" },
+
+    { 56, "Dark Trumpet" },
+    { 57, "Trombone 2" },
+    { 59, "Muted Trumpet 2" },
+    { 60, "French Horn 2" },
+    { 61, "Brass Section 2" },
+    { 62, "Synth Brass 3" },
+    { 63, "Synth Brass 4" },
+
+    { 80, "Square Wave" },
+    { 81, "Saw Wave" },
+    { 84, "Wire Lead" },
+    { 87, "Delayed Lead" },
+    { 89, "Sine Pad" },
+
+    { 91, "Itopia" },
+    { 98, "Synth Mallet" },
+    { 102, "Echo Bell" },
+
+    { 104, "Sitar 2" },
+    { 107, "Taisho Koto" },
+
+    { 115, "Castanets" },
+    { 116, "Concert Bass Drum" },
+    { 117, "Melodic Tom 2" },
+    { 118, "808 Tom" },
+
+    { 120, "Guitar Cut Noise" },
+    { 121, "Flute Key Click" },
+    { 122, "Rain" },
+    { 123, "Dog" },
+    { 124, "Telephone 2" },
+    { 125, "Car-Engine" },
+    { 126, "Laughing" },
+    { 127, "Machine Gun" }
+};
+
+// General MIDI Level 2 Instruments, Bank 2
+const std::unordered_map<uint8_t, const char *> GM2Bank2 =
+{
+    {   0, "Dry Acoustic Grand" },
+    {   4, "Electric Piano 1 Variation" },
+    {   5, "Electric Piano 2 Variation" },
+    {   6, "Wet Harpsichord" },
+
+    {  14, "Carillon" },
+
+    {  16, "60's Organ 1" },
+    {  17, "Organ 5" },
+    {  19, "Church Organ 3" },
+
+    {  24, "Open Nylon Guitar" },
+    {  25, "Mandolin" },
+    {  27, "Mid Tone Guitar" },
+    {  28, "Funk Guitar 2" },
+    {  30, "Distortion Rtm Guitar" },
+
+    {  38, "Synth Bass 3" },
+    {  39, "Rubber Bass" },
+
+    {  48, "60's Strings" },
+    {  55, "6th Hit" },
+
+    {  57, "Bright Trombone" },
+    {  62, "Analog Brass 1" },
+    {  63, "Analog Brass 2" },
+
+    {  80, "Sine Wave" },
+    {  81, "Doctor Solo" },
+
+    { 102, "Echo Pan" },
+    { 118, "Electric Percussion" },
+
+    { 120, "String Slap" },
+
+    { 122, "Thunder" },
+    { 123, "Horse-Gallop" },
+    { 124, "Door Creaking" },
+    { 125, "Car-Stop" },
+    { 126, "Screaming" },
+    { 127, "Lasergun" }
+};
+
+// General MIDI Level 2 Instruments, Bank 3
+const std::unordered_map<uint8_t, const char *> GM2Bank3 =
+{
+    {   4, "60's Electric Piano" },
+    {   5, "Electric Piano Legend" },
+    {   6, "Open Harpsichord" },
+
+    {  16, "Organ 4" },
+
+    {  24, "Nylon Guitar 2" },
+    {  25, "Steel + Body" },
+    {  28, "Jazz Man" },
+
+    {  38, "Clavi Bass" },
+    {  39, "Attack Pulse" },
+
+    {  55, "Euro Hit" },
+    {  62, "Jump Brass" },
+
+    {  81, "Natural Lead" },
+
+    { 122, "Wind" },
+    { 123, "Bird 2" },
+    { 124, "Door Closing" },
+    { 125, "Car-Pass" },
+    { 126, "Punch" },
+    { 127, "Explosion" }
+};
+
+// General MIDI Level 2 Instruments, Bank 4
+const std::unordered_map<uint8_t, const char *> GM2Bank4 =
+{
+    {   5, "Electric Piano Phase" },
+    {  38, "Hammer" },
+    {  81, "Sequenced Saw" },
+
+    { 122, "Stream" },
+    { 124, "Scratch" },
+    { 125, "Car-Crash" },
+    { 127, "Heart Beat" }
+};
+
+// General MIDI Level 2 Instruments, Bank 5
+const std::unordered_map<uint8_t, const char *> GM2Bank5 =
+{
+    { 122, "Bubble" },
+    { 124, "Wind Chimes" },
+    { 125, "Siren" },
+    { 126, "Footsteps" }
+};
+
+// General MIDI Level 2 Instruments, Bank 6
+const std::unordered_map<uint8_t, const char *> GM2Bank6 =
+{
+    { 125, "Train" }
+};
+
+// General MIDI Level 2 Instruments, Bank 7
+const std::unordered_map<uint8_t, const char *> GM2Bank7 =
+{
+    { 125, "Jetplane" }
+};
+
+// General MIDI Level 2 Instruments, Bank 8
+const std::unordered_map<uint8_t, const char *> GM2Bank8 =
+{
+    { 125, "Starship" }
+};
+
+// General MIDI Level 2 Instruments, Bank 9
+const std::unordered_map<uint8_t, const char *> GM2Bank9 =
+{
+    { 125, "Burst Noise" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank0 =
+{
+    {   0, "01 GrandPno" },
+    {   1, "02 BritePno" },
+    {   2, "03 E.Grand" },
+    {   3, "04 HnkyTonk" },
+    {   4, "05 E.Piano1" },
+    {   5, "06 E.Piano2" },
+    {   6, "07 Harpsi." },
+    {   7, "08 Clavi." },
+    {   8, "09 Celesta" },
+    {   9, "10 Glocken" },
+    {  10, "11 MusicBox" },
+    {  11, "12 Vibes" },
+    {  12, "13 Marimba" },
+    {  13, "14 Xylophon" },
+    {  14, "15 TubulBel" },
+    {  15, "16 Dulcimer" },
+    {  16, "17 DrawOrgn" },
+    {  17, "18 PercOrgn" },
+    {  18, "19 RockOrgn" },
+    {  19, "20 ChrchOrgn" },
+    {  20, "21 ReedOrgn" },
+    {  21, "22 Acordion" },
+    {  22, "23 Harmnica" },
+    {  23, "24 TangoAcd" },
+    {  24, "25 NylonGtr" },
+    {  25, "26 SteelGtr" },
+    {  26, "27 Jazz Gtr" },
+    {  27, "28 CleanGtr" },
+    {  28, "29 Mute.Gtr" },
+    {  29, "30 Ovrdrive" },
+    {  30, "31 Dist.Gtr" },
+    {  31, "32 GtrHarmo" },
+    {  32, "33 Aco.Bass" },
+    {  33, "34 FngrBass" },
+    {  34, "35 PickBass" },
+    {  35, "36 Fretless" },
+    {  36, "37 SlapBas1" },
+    {  37, "38 SlapBas2" },
+    {  38, "39 SynBass1" },
+    {  39, "40 SynBass2" },
+    {  40, "41 Violin" },
+    {  41, "42 Viola" },
+    {  42, "43 Cello" },
+    {  43, "44 Contrabs" },
+    {  44, "45 Trem.Str" },
+    {  45, "46 Pizz.Str" },
+    {  46, "47 Harp" },
+    {  47, "48 Timpani" },
+    {  48, "49 Strings1" },
+    {  49, "50 Strings2" },
+    {  50, "51 Syn.Str1" },
+    {  51, "52 Syn.Str2" },
+    {  52, "53 ChiorAah" },
+    {  53, "54 VoiceOoh" },
+    {  54, "55 SynVoice" },
+    {  55, "56 Orch.Hit" },
+    {  56, "57 Trumpet" },
+    {  57, "58 Trombone" },
+    {  58, "59 Tuba" },
+    {  59, "60 Mute.Trp" },
+    {  60, "61 Fr.Horn" },
+    {  61, "62 BrasSect" },
+    {  62, "63 SynBras1" },
+    {  63, "64 SynBras2" },
+    {  64, "65 SprnoSax" },
+    {  65, "66 Alto Sax" },
+    {  66, "67 TenorSax" },
+    {  67, "68 Bari.Sax" },
+    {  68, "69 Oboe" },
+    {  69, "70 Eng.Horn" },
+    {  70, "71 Bassoon" },
+    {  71, "72 Clarinet" },
+    {  72, "73 Piccolo" },
+    {  73, "74 Flute" },
+    {  74, "75 Recorder" },
+    {  75, "76 PanFlute" },
+    {  76, "77 Bottle" },
+    {  77, "78 Shakhchi" },
+    {  78, "79 Whistle" },
+    {  79, "80 Ocarina" },
+    {  80, "81 SquareLd" },
+    {  81, "82 Saw.Lead" },
+    {  82, "83 CaliopLd" },
+    {  83, "84 Chiff Ld" },
+    {  84, "85 CharanLd" },
+    {  85, "86 Voice Ld" },
+    {  86, "87 Fifth Ld" },
+    {  87, "88 Bass &Ld" },
+    {  88, "89 NewAgePad" },
+    {  89, "90 Warm Pad" },
+    {  90, "91 PolySyPd" },
+    {  91, "92 ChoirPad" },
+    {  92, "93 BowedPad" },
+    {  93, "94 MetalPad" },
+    {  94, "95 Halo Pad" },
+    {  95, "96 SweepPad" },
+    {  96, "97 Rain" },
+    {  97, "98 SoundTrk" },
+    {  98, "99 Crystal" },
+    {  99, "100 Atmosphr" },
+    { 100, "101 Bright" },
+    { 101, "102 Goblins" },
+    { 102, "103 Echoes" },
+    { 103, "104 Sci-Fi" },
+    { 104, "105 Sitar" },
+    { 105, "106 Banjo" },
+    { 106, "107 Shamisen" },
+    { 107, "108 Koto" },
+    { 108, "109 Kalimba" },
+    { 109, "110 Bagpipe" },
+    { 110, "111 Fiddle" },
+    { 111, "112 Shanai" },
+    { 112, "113 TnklBell" },
+    { 113, "114 Agogo" },
+    { 114, "115 SteelDrm" },
+    { 115, "116 WoodBlok" },
+    { 116, "117 TaikoDrm" },
+    { 117, "118 MelodTom" },
+    { 118, "119 Syn.Drum" },
+    { 119, "120 RevCymbl" },
+    { 120, "121 FretNoiz" },
+    { 121, "122 BrthNoiz" },
+    { 122, "123 Seashore" },
+    { 123, "124 Tweet" },
+    { 124, "125 Telphone" },
+    { 125, "１２６ Helicptr" },
+    { 126, "127 Applause" },
+    { 127, "128 Gunshot" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank1 =
+{
+    {  0, "01 GrndPnoK" },
+    {  1, "02 BritPnoK" },
+    {  2, "03 ElGrPnoK" },
+    {  3, "04 HnkyTnkK" },
+    {  4, "05 El.Pno1K" },
+    {  5, "06 El.Pno2K" },
+    {  6, "07 Harpsi.K" },
+    {  7, "08 Clavi. K" },
+    { 11, "12 VibesK" },
+    { 12, "13 MarimbaK" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank2 =
+{
+    { 48, "49 S.Strngs" },
+    { 49, "50 S.SlwStr" },
+    { 52, "53 S.Choir" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank6 =
+{
+    { 39, "40 MelloSB2" },
+    { 60, "61 FrHrSolo" },
+    { 80, "81 Square 2" },
+    { 81, "82 Saw 2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank8 =
+{
+    {  40, "41 Slow Vln" },
+    {  44, "45 SlwTrStr" },
+    {  48, "49 SlwStr" },
+    {  49, "50 LegatoSt" },
+    {  80, "81 LMSquare" },
+    {  81, "82 ThickSaw" },
+    { 102, "103 EchoPad2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank12 =
+{
+    { 30, "31 DstRthmG" },
+    { 39, "40 Seq Bass" },
+    { 62, "63 QuackBr" },
+    { 98, "99 SynDrCmp" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank14 =
+{
+    {  61, "62 SfrzndBr" },
+    {  98, "99 Popcorn" },
+    { 102, "103 Echo Pan" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank16 =
+{
+    { 24, "25 NylonGt2" },
+    { 25, "26 SteelGt2" },
+    { 52, "53 Ch.Aahs2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank17 =
+{
+    { 56, "57 BriteTrp" },
+    { 89, "90 Soft Pad" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank18 =
+{
+    {  0, "01 MelloGrP" },
+    {  4, "05 MelloEP1" },
+    { 26, "27 MelloGtr" },
+    { 33, "34 FingrDrk" },
+    { 38, "39 SynBa1Dk" },
+    { 39, "40 ClkSynBa" },
+    { 57, "58 Trmbone2" },
+    { 63, "64 Soft Brs" },
+    { 80, "81 Hollow" },
+    { 81, "82 DynaSaw" },
+    { 89, "90 SinePad" },
+    { 98, "99 TinyBell" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank19 =
+{
+    { 39, "40 SynBa2Dk" },
+    { 80, "81 Shmoog" },
+    { 81, "82 DigiSaw" },
+    { 99, "100 HollwRls" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank20 =
+{
+    { 38, "39 FastResB" },
+    { 62, "63 RezSynBr" },
+    { 81, "82 Big Lead" },
+    { 95, "96 Shwimmer" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank24 =
+{
+    { 17, "18 70sPcOr1" },
+    { 30, "31 DistGtr2" },
+    { 38, "39 AcidBass" },
+    { 48, "49 ArcoStr" },
+    { 62, "63 PolyBrss" },
+    { 81, "82 HeavySyn" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank25 =
+{
+    {  6, "7 Harpsi.2" },
+    { 24, "25 NylonGt3" },
+    { 81, "82 WaspySyn" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank27 =
+{
+    {  7, "8 ClaviWah" },
+    { 33, "34 FlangeBa" },
+    { 36, "37 ResoSlap" },
+    { 50, "51 ResoStr" },
+    { 62, "63 SynBras3" },
+    { 95, "96 Converge" },
+    { 97, "98 Prologue" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank28 =
+{
+    {  34, "35 MutePkBa" },
+    { 105, "106 MuteBnjo" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank32 =
+{
+    {   2, "3 Det.CP80" },
+    {   4, "5 Chor.EP1" },
+    {   5, "6 Chor.EP2" },
+    {  16, "17 DetDrwOr" },
+    {  17, "18 DetPrcOr" },
+    {  19, "20 ChurOrg3" },
+    {  21, "22 AccordIt" },
+    {  22, "23 Harmo 2" },
+    {  26, "27 JazzAmp" },
+    {  27, "28 ChorusGt" },
+    {  35, "36 Fretles2" },
+    {  36, "37 PunchThm" },
+    {  39, "40 SmthBa 2" },
+    {  52, "53 MelChoir" },
+    {  56, "57 WarmTrp" },
+    {  60, "61 FrHorn2" },
+    {  62, "63 JumpBrss" },
+    { 104, "105 DetSitar" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank33 =
+{
+    {  5, "6 DX Hard" },
+    { 16, "17 60sDrOr1" },
+    { 17, "18 LiteOrg" },
+    { 35, "36 Fretles3" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank34 =
+{
+    {  5, "6 DX Legend" },
+    { 16, "17 60sDrOr2" },
+    { 35, "36 Fretles4" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank35 =
+{
+    {   6, "7 Harpsi.3" },
+    {  15, "16 Dulcimr2" },
+    {  16, "17 70sDrOr1" },
+    {  19, "20 ChurOrg2" },
+    {  25, "26 12StrGtr" },
+    {  30, "31 DistGtr3" },
+    {  38, "39 Clv Bass" },
+    {  48, "49 60sStrng" },
+    {  50, "51 Syn Str 3" },
+    {  55, "56 OrchHit2" },
+    {  61, "62 Tp&TbSec" },
+    {  86, "87 Big Five" },
+    {  98, "99 RndGlock" },
+    { 104, "105 Sitar 2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank36 =
+{
+    { 16, "17 DrawOrg2" },
+    { 30, "31 PowerGt2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank37 =
+{
+    { 16, "17 60sDrOr3" },
+    { 17, "18 PercOrg2" },
+    { 30, "31 PowerGt1" },
+    { 60, "61 HornOrch" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank38 =
+{
+    { 16, "17 EvenBar" },
+    { 30, "31 Dst.5ths" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank39 =
+{
+    { 61, "62 BrssFall" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank40 =
+{
+    {  0, "01 PianoStr" },
+    {  2, "3 GrPno1" },
+    {  4, "5 HardEl.P" },
+    {  5, "6 DX Phase" },
+    { 16, "17 16+2\"2/3" },
+    { 19, "20 NotreDam" },
+    { 20, "21 Puff Org" },
+    { 25, "26 Nyln&Stl" },
+    { 28, "29 FunkGtr1" },
+    { 30, "31 FeedbkGt" },
+    { 32, "33 JazzRthm" },
+    { 33, "34 Ba&DsEG" },
+    { 38, "39 TeknoBa" },
+    { 39, "40 ModulrBa" },
+    { 44, "45 Susp Str" },
+    { 46, "47 YangChin" },
+    { 48, "49 Orchestr" },
+    { 49, "50 Warm Str" },
+    { 52, "53 ChoirStr" },
+    { 54, "55 SynVox2" },
+    { 61, "62 BrssSec2" },
+    { 63, "64 SynBrss4" },
+    { 65, "66 Sax Sect" },
+    { 66, "67 BrthTnSx" },
+    { 81, "82 PulseSaw" },
+    { 98, "99 GlockChi" },
+    { 99, "100 NylonEP" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank41 =
+{
+    {  0, "01 Dream" },
+    {  2, "03 ElGrPno2" },
+    {  5, "06 DX+Analg" },
+    { 25, "26 Stl&Body" },
+    { 28, "29 MuteStlG" },
+    { 30, "31 FeedbGt2" },
+    { 39, "40 DX Bass" },
+    { 48, "49 Orchstr2" },
+    { 49, "50 Kingdom" },
+    { 54, "55 Choral" },
+    { 61, "62 HiBrass" },
+    { 63, "64 ChoirBrs" },
+    { 66, "67 SoftTenr" },
+    { 81, "82 Dr. Lead" },
+    { 98, "99 ClearBel" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank42 =
+{
+    {  5, "6 DXKotoEP" },
+    { 48, "49 TremOrch" },
+    { 61, "62 MelloBrs" },
+    { 98, "99 ChorBell" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank43 =
+{
+    { 24, "25 VelGtHrm" },
+    { 28, "29 FunkGtr2" },
+    { 29, "30 Gt.Pinch" },
+    { 30, "31 RkRythm2" },
+    { 33, "34 FngrSlap" },
+    { 37, "38 VeloSlap" },
+    { 65, "66 HyprAlto" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank45 =
+{
+    {  4, "5 VX El.P1" },
+    {  5, "6 VX El.P2" },
+    { 11, "12 HardVibe" },
+    { 28, "29 Jazz Man" },
+    { 30, "31 RockRthm" },
+    { 32, "33 VXUprght" },
+    { 33, "34 FngBass2" },
+    { 48, "49 VeloStr" },
+    { 62, "63 AnaVelBr" },
+    { 63, "64 VelBrss2" },
+    { 81, "82 VeloLead" },
+    { 96, "97 ClaviPad" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank64 =
+{
+    {  4, "5 60sEl.P" },
+    {  7, "8 PulseClv" },
+    {  10, "11 Orgel" },
+    {  12, "13 SineMrmb" },
+    {  16, "17 Organ Ba" },
+    {  18, "19 RotaryOr" },
+    {  19, "20 OrgFlute" },
+    {  23, "24 TngoAcd2" },
+    {  27, "28 CleanGt2" },
+    {  31, "32 AcoHarmo" },
+    {  33, "34 JazzBass" },
+    {  38, "39 Oscar" },
+    {  39, "40 X WireBa" },
+    {  49, "50 70sStr" },
+    {  50, "51 Syn Str4" },
+    {  52, "53 StrngAah" },
+    {  53, "54 VoiceDoo" },
+    {  54, "55 AnaVoice" },
+    {  55, "56 Impact" },
+    {  59, "60 MuteTrp2" },
+    {  62, "63 AnaBrss1" },
+    {  63, "64 AnaBrss2" },
+    {  66, "67 TnrSax 2" },
+    {  75, "76 PanFlut2" },
+    {  80, "81 Mellow" },
+    {  82, "83 Vent Syn" },
+    {  83, "84 Rubby" },
+    {  84, "85 DistLead" },
+    {  85, "86 VoxLead" },
+    {  87, "88 Fat&Prky" },
+    {  88, "89 Fantasy2" },
+    {  89, "90 Horn Pad" },
+    {  90, "91 PolyPd80" },
+    {  91, "92 Heaven2" },
+    {  92, "93 Glacier" },
+    {  93, "94 Tine Pad" },
+    {  95, "96 PolarPad" },
+    {  96, "97 HrmoRain" },
+    {  97, "98 Ancestrl" },
+    {  98, "99 SynMalet" },
+    {  99, "100 NylnHarp" },
+    { 100, "101 FantaBel" },
+    { 101, "102 GobSyn" },
+    { 102, "103 EchoBell" },
+    { 103, "104 Starz" },
+    { 108, "109 BigKalim" },
+    { 111, "112 Shanai2" },
+    { 117, "118 Mel Tom2" },
+    { 118, "119 Ana Tom" },
+    { 119, "120 Rev Cym2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank65 =
+{
+    {   7, "08 PierceCl" },
+    {  16, "17 70sDrOr2" },
+    {  18, "19 SloRotar" },
+    {  19, "20 TrmOrgFl" },
+    {  31, "32 GtFeedbk" },
+    {  33, "34 ModAlem" },
+    {  38, "39 SqrBass" },
+    {  49, "50 Str Ens3" },
+    {  50, "51 SS Str" },
+    {  52, "53 Male Aah" },
+    {  55, "56 BrssStab" },
+    {  80, "81 SoloSine" },
+    {  82, "83 Pure Pad" },
+    {  84, "85 WireLead" },
+    {  87, "88 SoftWurl" },
+    {  89, "89 RotarStr" },
+    {  90, "90 ClickPad" },
+    {  91, "91 Lite Pad" },
+    {  92, "92 GlassPad" },
+    {  93, "93 Pan Pad" },
+    {  95, "95 Sweepy" },
+    {  96, "96 AfrcnWnd" },
+    {  97, "98 Rave" },
+    {  98, "99 SftCryst" },
+    {  99, "100 Harp Vox" },
+    { 101, "102 50sSciFi" },
+    { 102, "103 Big Pan" },
+    { 103, "104 Odyssey" },
+    { 117, "118 Real Tom" },
+    { 118, "119 ElecPerc" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank66 =
+{
+    {  16, "17 CheezOrg" },
+    {  18, "19 FstRotar" },
+    {  31, "32 GtrHrmo2" },
+    {  38, "39 RubberBa" },
+    {  55, "56 DoublHit" },
+    {  80, "81 SineLead" },
+    {  90, "91 Ana Pad" },
+    {  91, "92 Itopia" },
+    {  95, "96 Celstial" },
+    {  96, "97 Caribean" },
+    {  98, "99 LoudGlok" },
+    {  99, "100 AtmosPad" },
+    { 101, "102 Ring Pad" },
+    { 102, "103 SynPiano" },
+    { 117, "118 Rock Tom" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank67 =
+{
+    {  16, "17 DrawOrg3" },
+    {  55, "56 BrStab80" },
+    {  90, "91 SqarPad" },
+    {  91, "92 CC Pad" },
+    {  98, "99 XmasBell" },
+    {  99, "100 Planet" },
+    { 101, "102 Ritual" },
+    { 102, "103 Creation" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank68 =
+{
+    {  98, "99 VibeBell" },
+    { 101, "102 ToHeaven" },
+    { 102, "103 Stardust" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank69 =
+{
+    {  98, "99 DigiBell" },
+    { 101, "102 MilkyWay" },
+    { 102, "103 Reso Pan" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank70 =
+{
+    {  98, "99 AirBells" },
+    { 101, "102 Night" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank71 =
+{
+    {  98, "99 BellHarp" },
+    { 101, "102 Glisten" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank72 =
+{
+    {  98, "99 Gamelmba" },
+    { 101, "102 Puffy" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank96 =
+{
+    {  12, "13 Balafon" },
+    {  14, "15 ChrchBel" },
+    {  15, "16 Cimbalom" },
+    {  24, "25 Ukulele" },
+    {  25, "26 Mandolin" },
+    {  26, "27 PdlSteel" },
+    {  28, "29 Mu.DstGt" },
+    {  35, "36 SynFret1" },
+    {  38, "39 Hammer" },
+    {  53, "54 VoiceHmn" },
+    {  56, "57 FluglHrn" },
+    {  71, "72 BassClar" },
+    {  75, "76 Kawala" },
+    {  81, "82 Seq Ana" },
+    { 100, "101 Smokey" },
+    { 101, "102 BelChoir" },
+    { 104, "105 Tambra" },
+    { 105, "106 Rabab" },
+    { 106, "107 Tsugaru" },
+    { 107, "108 T.Koto" },
+    { 111, "112 Pungi" },
+    { 112, "113 Bonang" },
+    { 113, "114 Atrigane" },
+    { 114, "115 Tablas" },
+    { 115, "116 Castanet" },
+    { 116, "117 Gr.Cassa" },
+    { 119, "120 RevSnar1" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank97 =
+{
+    {  12, "13 Balafon2" },
+    {  14, "15 Carillon" },
+    {  15, "16 Santur" },
+    {  35, "36 Smooth" },
+    { 104, "105 Tamboura" },
+    { 105, "106 Gopichnt" },
+    { 107, "108 Kanoon" },
+    { 111, "112 Hichriki" },
+    { 112, "113 Gender" },
+    { 114, "115 GlasPerc" },
+    { 119, "120 RevSnar2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank98 =
+{
+    {  12, "13 Log Drum" },
+    { 105, "106 Oud" },
+    { 112, "113 Gamelan" },
+    { 114, "115 ThaiBell" },
+    { 119, "120 RevKick1" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank99 =
+{
+    { 112, "113 S.Gamlan" },
+    { 119, "120 RevConBD" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank100 =
+{
+    { 112, "113 Rama Cym" },
+    { 119, "120 Rev Tom1" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank101 =
+{
+    { 112, "113 AsianBel" },
+    { 119, "120 Rev Tom2" }
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank896 =
+{
+};
+
+const std::unordered_map<uint8_t, const char *> XGBank8192 =
+{
+    {   0, "1 CuttngNz" },
+    {   1, "2 CuttngNz2" },
+    {   2, "3 DstCutNz" },
+    {   3, "4 Str Slap" },
+    {   4, "5 B.Slide" },
+    {   5, "6 P.Scrape" },
+    {  16, "17 Fl.KClik" },
+    {  32, "33 Rain" },
+    {  33, "34 Thunder" },
+    {  34, "35 Wind" },
+    {  35, "36 Stream" },
+    {  36, "37 Bubble" },
+    {  37, "38 Feed" },
+    {  48, "49 Dog" },
+    {  49, "50 Horse" },
+    {  50, "51 Bird 2" },
+    {  51, "52 Kitty" },
+    {  52, "53 Growl" },
+    {  53, "54 Haunted" },
+    {  54, "55 Ghost" },
+    {  55, "56 Maou" },
+    {  64, "65 Tel.Dial" },
+    {  65, "66 DoorSqek" },
+    {  66, "67 Door Slam" },
+    {  67, "68 Scratch" },
+    {  68, "69 Scratch 2" },
+    {  69, "70 WindChm" },
+    {  70, "71 Telphon2" },
+    {  80, "81 CarEngin" },
+    {  81, "82 Car Stop" },
+    {  82, "83 Car Pass" },
+    {  83, "84 CarCrash" },
+    {  84, "85 Siren" },
+    {  85, "86 Train" },
+    {  86, "87 Jetplane" },
+    {  87, "88 Starship" },
+    {  88, "89 Burst" },
+    {  89, "90 Coaster" },
+    {  90, "91 SbMarine" },
+    {  96, "97 Laughing" },
+    {  97, "98 Scream" },
+    {  98, "99 Punch" },
+    {  99, "100 Heart" },
+    { 100, "101 FootStep" },
+    { 101, "102 Applaus2" },
+    { 112, "113 MchinGun" },
+    { 113, "114 LaserGun" },
+    { 114, "115 Xplosion" },
+    { 115, "116 FireWork" }
+};
+
+// General MIDI Level 1 Drum Sets
+const std::unordered_map<uint8_t, const char *> GM2DrumSets =
 {
     {   0, "Standard Drum Set" },
     {   8, "Room Drum Set" },
     {  16, "Power Drum Set" },
     {  24, "Electronic Drum Set" },
-    {  25, "Analog Drum Set" },
+    {  25, "TR-808 Drum Set" }, // Analog
     {  32, "Jazz Drum Set" },
     {  40, "Brush Drum Set" },
     {  48, "Orchestra Drum Set" },
-    {  56, "SFX Drum Set" },
+    {  56, "Sound FX Drum Set" },
+};
+
+// General MIDI Level 2 Drums, Bank 0, Standard Drums
+const std::unordered_map<uint8_t, const char *> GM1StandardDrums =
+{
+    { 35, "Acoustic Bass Drum" },
+    { 36, "Bass Drum 1" },
+    { 37, "Side Stick" },
+    { 38, "Acoustic Snare" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare" },
+    { 41, "Low Floor Tom" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "High Floor Tom" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Low Tom" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Low-Mid Tom" },
+    { 48, "Hi-Mid Tom" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "High Tom" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" }
+};
+
+// General MIDI Level 2 Drums, Bank 8, Room Drums
+const std::unordered_map<uint8_t, const char *> GM2RoomDrums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Acoustic Bass" },
+    { 36, "Bass Drum 1" },
+    { 37, "Side Stick" },
+    { 38, "Acoustic Snare" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare" },
+    { 41, "Room Low Tom 2" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "Room Low Tom 1" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Room Mid Tom 2" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Room Mid Tom 1" },
+    { 48, "Room Hi Tom 2" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "Room Hi Tom 1" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Low Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" }
+};
+
+// General MIDI Level 2 Drums, Bank 16, Power Drums
+const std::unordered_map<uint8_t, const char *> GM2PowerDrums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Acoustic Bass" },
+    { 36, "Power Kick Drum" },
+    { 37, "Side Stick" },
+    { 38, "Power Snare Drum" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare" },
+    { 41, "Power Low Tom 2" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "Power Low Tom 1" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Power Mid Tom 2" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Power Mid Tom 1" },
+    { 48, "Power Hi Tom 2" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "Power Hi Tom 1" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" }
+};
+
+// General MIDI Level 2 Drums, Bank 24, Electronic Drums
+const std::unordered_map<uint8_t, const char *> GM2ElectronicDrums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Acoustic Bass" },
+    { 36, "Electric Kick Drum" },
+    { 37, "Side Stick" },
+    { 38, "Electric Snare Drum" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare 2" },
+    { 41, "Electric Low Tom 2" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "Electric Low Tom 1" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Electric Mid Tom 2" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Electric Mid Tom 1" },
+    { 48, "Electric Hi Tom 2" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "Electric Hi Tom 1" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Reverse Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" }
+};
+
+// General MIDI Level 2 Drums, Bank 25, TR-808 Drums
+const std::unordered_map<uint8_t, const char *> GM2TR808Drums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+    { 35, "Acoustic Bass" },
+
+    { 36, "Analog Bass Drum" },
+    { 37, "Analog Rim Shot" },
+    { 38, "Analog Snare 1" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare" },
+    { 41, "Analog Low Tom 2" },
+    { 42, "Analog CHH 1" },
+    { 43, "Analog Low Tom 1" },
+    { 44, "Analog CHH 2" },
+    { 45, "Analog Mid Tom 2" },
+    { 46, "Analog OHH" },
+    { 47, "Analog Mid Tom 1" },
+    { 48, "Analog Hi Tom 2" },
+    { 49, "Analog Cymbal 1" },
+    { 50, "Analog Hi Tom 1" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Analog Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Analog High Conga" },
+    { 63, "Analog Mid Conga" },
+    { 64, "Analog Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Analog Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Analog Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" }
+};
+
+// General MIDI Level 2 Drums, Bank 32, Jazz Drums
+const std::unordered_map<uint8_t, const char *> GM2JazzDrums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Jazz Kick 2" },
+    { 36, "Jazz Kick 1" },
+    { 37, "Side Stick" },
+    { 38, "Acoustic Snare" },
+    { 39, "Hand Clap" },
+    { 40, "Electric Snare" },
+    { 41, "Low Floor Tom" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "High Floor Tom" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Low Tom" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Low-Mid Tom" },
+    { 48, "Hi-Mid Tom" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "High Tom" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" }
+};
+
+// General MIDI Level 2 Drums, Bank 40, Brush Drums
+const std::unordered_map<uint8_t, const char *> GM2BrushDrums =
+{
+    { 27, "High Q" },
+    { 28, "Slap" },
+    { 29, "Scratch Push" },
+    { 30, "Scratch Pull" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Jazz Kick 2" },
+    { 36, "Jazz Kick 1" },
+    { 37, "Side Stick" },
+    { 38, "Brush Tap" },
+    { 39, "Brush Slap" },
+    { 40, "Brush Swirl" },
+    { 41, "Low Floor Tom" },
+    { 42, "Closed Hi-Hat" },
+    { 43, "High Floor Tom" },
+    { 44, "Pedal Hi-Hat" },
+    { 45, "Low Tom" },
+    { 46, "Open Hi-Hat" },
+    { 47, "Low-Mid Tom" },
+    { 48, "Hi-Mid Tom" },
+    { 49, "Crash Cymbal 1" },
+    { 50, "High Tom" },
+    { 51, "Ride Cymbal 1" },
+    { 52, "Chinese Cymbal" },
+    { 53, "Ride Bell" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Crash Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Ride Cymbal 2" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" }
+};
+
+// General MIDI Level 2 Drums, Bank 48, Orchestra Drums
+const std::unordered_map<uint8_t, const char *> GM2OrchestraDrums =
+{
+    { 27, "Closed Hi-hat 2" },
+    { 28, "Pedal Hi-hat" },
+    { 29, "Open Hi-hat 2" },
+    { 30, "Ride Cymbal" },
+    { 31, "Sticks" },
+    { 32, "Square Click" },
+    { 33, "Metronome Click" },
+    { 34, "Metronome Bell" },
+
+    { 35, "Concert BD 2" },
+    { 36, "Concert BD 1" },
+    { 37, "Side Stick" },
+    { 38, "Concert SD" },
+    { 39, "Castanets" },
+    { 40, "Concert SD" },
+    { 41, "Timpani F" },
+    { 42, "Timpani F#" },
+    { 43, "Timpani G" },
+    { 44, "Timpani G#" },
+    { 45, "Timpani A" },
+    { 46, "Timpani A#" },
+    { 47, "Timpani B" },
+    { 48, "Timpani c" },
+    { 49, "Timpani c#" },
+    { 50, "Timpani d" },
+    { 51, "Timpani d#" },
+    { 52, "Timpani e" },
+    { 53, "Timpani f" },
+    { 54, "Tambourine" },
+    { 55, "Splash Cymbal" },
+    { 56, "Cowbell" },
+    { 57, "Concert Cymbal 2" },
+    { 58, "Vibraslap" },
+    { 59, "Concert Cymbal 1" },
+    { 60, "Hi Bongo" },
+    { 61, "Low Bongo" },
+    { 62, "Muted Hi Conga" },
+    { 63, "Open Hi Conga" },
+    { 64, "Low Conga" },
+    { 65, "High Timbale" },
+    { 66, "Low Timbale" },
+    { 67, "High Agogo" },
+    { 68, "Low Agogo" },
+    { 69, "Cabasa" },
+    { 70, "Maracas" },
+    { 71, "Short Whistle" },
+    { 72, "Long Whistle" },
+    { 73, "Short Guiro" },
+    { 74, "Long Guiro" },
+    { 75, "Claves" },
+    { 76, "Hi Woodblock" },
+    { 77, "Lo Woodblock" },
+    { 78, "Muted Cuica" },
+    { 79, "Open Cuica" },
+    { 80, "Muted Triangle" },
+    { 81, "Open Triangle" },
+
+    { 82, "Shaker" },
+    { 83, "Jingle Bell" },
+    { 84, "Belltree" },
+    { 85, "Castanets" },
+    { 86, "Mute Surdo" },
+    { 87, "Open Surdo" },
+    { 88, "Applause" }
+};
+
+// General MIDI Level 2 Drums, Bank 56, SFX Drums
+const std::unordered_map<uint8_t, const char *> GM2SFXDrums =
+{
+    { 39, "High Q" },
+    { 40, "Slap" },
+    { 41, "Scratch Push" },
+    { 42, "Scratch Pull" },
+    { 43, "Sticks" },
+    { 44, "Square Click" },
+    { 45, "Metronome Click" },
+    { 46, "Metronome Bell" },
+    { 47, "Guitar Fret Noise" },
+    // C3
+    { 48, "Guitar Cutting Noise Up" },
+    { 49, "Guitar Cutting Noise Down" },
+    { 50, "String Slap of Double Bass" },
+    { 51, "Key Click" },
+    { 52, "Laughing" },
+    { 53, "Scream" },
+    { 54, "Punch" },
+    { 55, "Heart Beat" },
+    { 56, "Footsteps 1" },
+    { 57, "Footsteps 2" },
+    { 58, "Applause" },
+    { 59, "Door Creaking" },
+    // C4
+    { 60, "Door" },
+    { 61, "Scratch" },
+    { 62, "Wind Chimes" },
+    { 63, "Car - Engine" },
+    { 64, "Car - Stop" },
+    { 65, "Car - Pass" },
+    { 66, "Car - Crash" },
+    { 67, "Siren" },
+    { 68, "Train" },
+    { 69, "JetPlane" },
+    { 70, "Helicopter" },
+    { 71, "Starship" },
+    // C5
+    { 72, "Gunshot" },
+    { 73, "Machine Gun" },
+    { 74, "Lasergun" },
+    { 75, "Explosion" },
+    { 76, "Dog" },
+    { 77, "Horse Gallop" },
+    { 78, "Birds" },
+    { 79, "Rain" },
+    { 80, "Thunder" },
+    { 81, "Wind" },
+    { 82, "Seashore" },
+    { 83, "Stream" },
+    // C6
+    { 84, "Bubble" }
 };
 
 // Roland SC-8850 Owner's Manual, p. 187, "Drum Set List"
@@ -240,58 +1710,6 @@ const std::unordered_map<uint8_t, const char *> GSDrumSets =
     {  62, "Cym & Claps 2 Drum Set" },  // SC-8850 or later
 
     { 127, "CM-64/CM-32L Drum Set" },   // SC-55 only
-};
-
-// General MIDI Level 1 Standard Drums
-const std::unordered_map<uint8_t, const char *> GMStandardDrums =
-{
-    { 35, "Acoustic Bass Drum" },
-    { 36, "Bass Drum 1" },
-    { 37, "Side Stick" },
-    { 38, "Acoustic Snare" },
-    { 39, "Hand Clap" },
-    { 40, "Electric Snare" },
-    { 41, "Low Floor Tom" },
-    { 42, "Closed Hi-Hat" },
-    { 43, "High Floor Tom" },
-    { 44, "Pedal Hi-Hat" },
-    { 45, "Low Tom" },
-    { 46, "Open Hi-Hat" },
-    { 47, "Low-Mid Tom" },
-    { 48, "Hi-Mid Tom" },
-    { 49, "Crash Cymbal 1" },
-    { 50, "High Tom" },
-    { 51, "Ride Cymbal 1" },
-    { 52, "Chinese Cymbal" },
-    { 53, "Ride Bell" },
-    { 54, "Tambourine" },
-    { 55, "Splash Cymbal" },
-    { 56, "Cowbell" },
-    { 57, "Crash Cymbal 2" },
-    { 58, "Vibraslap" },
-    { 59, "Ride Cymbal 2" },
-    { 60, "Hi Bongo" },
-    { 61, "Low Bongo" },
-    { 62, "Mute Hi Conga" },
-    { 63, "Open Hi Conga" },
-    { 64, "Low Conga" },
-    { 65, "High Timbale" },
-    { 66, "Low Timbale" },
-    { 67, "High Agogo" },
-    { 68, "Low Agogo" },
-    { 69, "Cabasa" },
-    { 70, "Maracas" },
-    { 71, "Short Whistle" },
-    { 72, "Long Whistle" },
-    { 73, "Short Guiro" },
-    { 74, "Long Guiro" },
-    { 75, "Claves" },
-    { 76, "Hi Wood Block" },
-    { 77, "Low Wood Block" },
-    { 78, "Mute Cuica" },
-    { 79, "Open Cuica" },
-    { 80, "Mute Triangle" },
-    { 81, "Open Triangle" },
 };
 
 // GS Drum Set 1 "Standard 1", Roland SC-8850 Owner's Manual, p. 188
@@ -1529,11 +2947,24 @@ const std::unordered_map<uint8_t, const char *> GSCM64_32LDrums =
 };
 
 /// <summary>
+/// Gets the name of the specified program.
+/// </summary>
+std::string DescribeProgram(uint8_t programNumber) noexcept
+{
+    const auto & it = GM1Bank0.find(programNumber);
+    
+    if (it != GM1Bank0.end())
+        return it->second;
+
+    return "Unknown program";
+}
+
+/// <summary>
 /// Gets the name of the specified drum set.
 /// </summary>
 std::string DescribeDrumSet(uint8_t drumSet, bool isGS) noexcept
 {
-    const auto & DrumSets = isGS ? GSDrumSets : GM1DrumSets;
+    const auto & DrumSets = isGS ? GSDrumSets : GM2DrumSets;
 
     const auto & it = DrumSets.find(drumSet);
     
@@ -1620,9 +3051,9 @@ std::string DescribeDrum(uint8_t drumSet, uint8_t noteNumber, bool isGS) noexcep
     }
     else
     {
-        const auto & NoteIter = GMStandardDrums.find(noteNumber);
+        const auto & NoteIter = GM1StandardDrums.find(noteNumber);
     
-        if (NoteIter != GMStandardDrums.end())
+        if (NoteIter != GM1StandardDrums.end())
             return msc::FormatText("GM1 drum set, %s", NoteIter->second);
 
         return msc::FormatText("GM1 drum set, Unknown drum instrument %d", noteNumber);
@@ -1752,13 +3183,13 @@ std::string DescribeControlChange(uint8_t d1, uint8_t d2) noexcept
         case 0x7F: ::snprintf(Line.data(), Line.size(), "Poly On (Mono Off)"); break;      // Sets device mode to Polyphonic. [Channel Mode Message] Poly Mode On (+ mono off, +all notes off).
 
         default:
-            if (InRange((int) d1, 20, 31))
+            if (msc::InRange((int) d1, 20, 31))
                 ::snprintf(Line.data(), Line.size(), "Undefined");
             else
-            if (InRange((int) d1, 85, 87))
+            if (msc::InRange((int) d1, 85, 87))
                 ::snprintf(Line.data(), Line.size(), "Undefined");
             else
-            if (InRange((int) d1, 89, 90))
+            if (msc::InRange((int) d1, 89, 90))
                 ::snprintf(Line.data(), Line.size(), "Undefined");
             else
                 ::snprintf(Line.data(), Line.size(), "Unknown CC %02Xh%3d %02X", (int) d1, (int) d1, Value); break;

@@ -1,10 +1,13 @@
 
-/** $VER: rcpmain.cpp (2025.09.06) P. Stuer **/
+/** $VER: rcpmain.cpp (2026.12.30) P. Stuer **/
 
 #include "pch.h"
 
 #include "MIDIProcessor.h"
-#include "RCP\RCP.h"
+#include "RCP.h"
+
+#include <format>
+#include <print>          // C++23 std::print / std::println
 
 using namespace rcp;
 
@@ -17,28 +20,28 @@ int rcpmain(int argc, wchar_t * argv[])
 
     if (argc < 3)
     {
-        ::printf("Usage: rcpdump.exe [options] input.bin output.mid\n");
-        ::printf("Input file formats:\n");
-        ::printf("    RCP/R36/G36 Recomposer sequence file\n");
-        ::printf("    CM6         Recomposer MT-32/CM-64 control file\n");
-        ::printf("    GSD         Recomposer SC-55 control file\n");
-        ::printf("Output file formats:\n");
-        ::printf("    Sequence files are converted into MIDIs.\n");
-        ::printf("    Control files can be converted to raw SYX or MIDI.\n");
-        ::printf("        The file extension of the output file specifies the format.");
-        ::printf("\n");
-        ::printf("Options:\n");
-        ::printf("    -Loops n            Loop each track at least n times. (default: 2)\n");
-        ::printf("    -NoLoopExtension    No Loop Extension. Do not fill short tracks to the length of longer ones.\n");
-        ::printf("    -WolfteamLoop       Wolfteam Loop mode (loop from measure 2 on)\n");
-        ::printf("    -KeepMutedChannels  Convert data with MIDI channel set to -1. Some RCPs use it for muting.\n");
+        std::println("Usage: rcpdump.exe [options] input.bin output.mid\n");
+        std::println("Input file formats:\n");
+        std::println("    RCP/R36/G36 Recomposer sequence file\n");
+        std::println("    CM6         Recomposer MT-32/CM-64 control file\n");
+        std::println("    GSD         Recomposer SC-55 control file\n");
+        std::println("Output file formats:\n");
+        std::println("    Sequence files are converted into MIDIs.\n");
+        std::println("    Control files can be converted to raw SYX or MIDI.\n");
+        std::println("        The file extension of the output file specifies the format.");
+        std::println("\n");
+        std::println("Options:\n");
+        std::println("    -Loops n            Loop each track at least n times. (default: 2)\n");
+        std::println("    -NoLoopExpansion    No Loop Extension. Do not fill short tracks to the length of longer ones.\n");
+        std::println("    -WolfteamLoop       Wolfteam Loop mode (loop from measure 2 on)\n");
+        std::println("    -KeepMutedChannels  Convert data with MIDI channel set to -1. Some RCPs use it for muting.\n");
 
         return 0;
     }
 
     converter_t RCPConverter;
 
-    converter_options_t & Options = RCPConverter._Options;
+    auto & Options = RCPConverter._Options;
 
     int argbase = 1;
 
@@ -51,21 +54,21 @@ int rcpmain(int argc, wchar_t * argv[])
 
                 if (argbase < argc)
                 {
-                    Options._RCPLoopCount = (uint16_t) ::wcstoul(argv[argbase], nullptr, 0);
+                    Options.RCPLoopExpansion = (uint16_t) ::wcstoul(argv[argbase], nullptr, 0);
 
-                    if (Options._RCPLoopCount == 0)
-                        Options._RCPLoopCount = 2;
+                    if (Options.RCPLoopExpansion == 0)
+                        Options.RCPLoopExpansion = 2;
                 }
             }
             else
-            if (!::_wcsicmp(argv[argbase] + 1, L"NoLoopExtension"))
-                Options._ExtendLoops = true;
+            if (!::_wcsicmp(argv[argbase] + 1, L"NoLoopExpansion"))
+                Options.ExpandLoops = true;
             else
             if (!::_wcsicmp(argv[argbase] + 1, L"WolfteamLoop"))
-                Options._WolfteamLoopMode = true;
+                Options.WolfteamLoopMode = true;
             else
             if (!::_wcsicmp(argv[argbase] + 1, L"KeepMutedChannels"))
-                Options._KeepMutedChannels = true;
+                Options.KeepMutedChannels = true;
             else
                 break;
 
@@ -74,7 +77,7 @@ int rcpmain(int argc, wchar_t * argv[])
 
         if (argc < argbase + 1)
         {
-            ::printf("Not enough arguments.\n");
+            std::println("Not enough arguments.\n");
             return 0;
         }
     }
@@ -93,15 +96,43 @@ int rcpmain(int argc, wchar_t * argv[])
 
     RCPConverter.SetFilePath(FilePath);
 
-    ::printf("\n%s, \"%S\"\n", TimeText, FilePath.c_str());
+    std::println("\n{}, \"{}\"\n", TimeText, msc::WideToUTF8(FilePath));
 
-    buffer_t SrcData;
+    const auto ReadFile = [](const std::wstring & filePath) -> std::vector<uint8_t>
+    {
+        std::ifstream Stream(filePath, std::ios::binary | std::ios::ate);
+
+        if (!Stream.is_open())
+            throw std::runtime_error(std::format("Failed to open \"{}\" for reading)", msc::WideToUTF8(filePath)));
+
+        const std::streamsize Size = Stream.tellg();
+
+        Stream.seekg(0, std::ios::beg);
+
+        std::vector<uint8_t> Data((size_t) Size);
+
+        if (!Stream.read((char *) Data.data(), Size))
+            throw std::runtime_error("Failed to read file.");
+
+        return Data;
+    };
+
+    const auto WriteFile = [](const std::wstring & filePath, const std::vector<uint8_t> & buffer) -> void
+    {
+        std::ofstream Stream(filePath, std::ios::binary | std::ios::trunc);
+
+        if (!Stream.is_open())
+            throw std::runtime_error(std::format("Failed to open \"{}\" for writing.", msc::WideToUTF8(filePath)));
+
+        if (!Stream.write((const char *) buffer.data(), (std::streamsize) buffer.size()))
+            throw std::runtime_error("Failed to write file.");
+    };
 
     try
     {
-        SrcData.ReadFile(FilePath.c_str());
+        auto SrcData = ReadFile(FilePath);
 
-        buffer_t DstData;
+        std::vector<uint8_t> DstData;
 
         std::wstring FileExtension;
 
@@ -119,52 +150,52 @@ int rcpmain(int argc, wchar_t * argv[])
 
         if (argc >= argbase + 2)
         {
-            DstData.WriteFile(argv[argbase + 1]);
+            WriteFile(argv[argbase + 1], DstData);
 
             #ifdef _RCP_VERBOSE
             {
-                ::printf("Src: %d bytes, Dst: %d bytes\n", SrcData.Size, DstData.Size);
+                std::println("Src: {} bytes, Dst: {} bytes\n", (int) SrcData.size(), (int) DstData.size());
 
                 fs::path RefFilePath(FilePath);
 
                 RefFilePath.replace_extension(L".mid");
 
                 {
-                    buffer_t RefFile;
+                    std::vector<uint8_t> RefData;
 
                     try
                     {
-                        RefFile.ReadFile(RefFilePath.c_str());
+                        RefData = ReadFile(RefFilePath);
                     }
                     catch (std::runtime_error & e)
                     {
-                        std::string Text(msc::FormatText("Reference file \"%s\" not found: ", msc::WideToUTF8(RefFilePath).c_str()));
+                        std::string Text(std::format("Reference file \"{}\" not found: ", msc::WideToUTF8(RefFilePath)));
 
                         throw std::runtime_error(Text + e.what());
                     }
     
-                    if (RefFile.Size != DstData.Size)
-                        throw std::runtime_error(msc::FormatText("Conversion error in \"%s\". File size mismatch (%u != %u)", msc::WideToUTF8(FilePath).c_str(), RefFile.Size, DstData.Size));
+                    if (RefData.size() != DstData.size())
+                        throw std::runtime_error(std::format("Conversion error in \"{}\". File size mismatch (%u != %u)", msc::WideToUTF8(FilePath), RefData.size(), DstData.size()));
 
-                    if (::memcmp(RefFile.Data, DstData.Data, RefFile.Size) != 0)
-                        throw std::runtime_error(msc::FormatText("Conversion error in \"%s\". File content mismatch", msc::WideToUTF8(FilePath).c_str()));
+                    if (::memcmp(RefData.data(), DstData.data(), RefData.size()) != 0)
+                        throw std::runtime_error(std::format("Conversion error in \"{}\". File content mismatch", msc::WideToUTF8(FilePath)));
                 }
 
                 midi::container_t Container;
 
                 std::vector<uint8_t> Data;
 
-                Data.insert(Data.end(), DstData.Data, DstData.Data + DstData.Size);
+                Data.insert(Data.end(), DstData.data(), DstData.data() + DstData.size());
 
                 if (!midi::processor_t::Process(Data, FilePath.c_str(), Container))
-                    throw std::runtime_error(msc::FormatText("MIDIProcesser failed: \"%s\"", msc::WideToUTF8(FilePath).c_str()));
+                    throw std::runtime_error(std::format("MIDIProcesser failed: \"{}\"", msc::WideToUTF8(FilePath)));
             }
             #endif
         }
     }
     catch (std::exception & e)
     {
-        ::printf("Exception: %s\n", e.what());
+        std::println("Exception: {}\n", e.what());
     }
 
     ::putwchar('\n');

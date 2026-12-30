@@ -1,5 +1,5 @@
 
-/** $VER: RIFFReader.h (2026.11.29) P. Stuer **/
+/** $VER: RIFFReader.h (2026.12.30) P. Stuer **/
 
 #pragma once
 
@@ -9,6 +9,9 @@
 #include "FOURCC.h"
 
 #include "Exception.h"
+
+#include <type_traits>
+#include <utility>
 
 namespace riff
 {
@@ -37,13 +40,13 @@ public:
 
     virtual bool ReadHeader(uint32_t & formType);
 
-    template <typename T> bool ReadChunks(T&& processChunk);
-    template <typename T> bool ReadChunks(uint32_t chunkSize, T&& processChunk);
+    template <typename T> bool ReadChunks(T && processChunk);
+    template <typename T> bool ReadChunks(uint32_t chunkSize, T && processChunk);
 
     /// <summary>
     /// Reads a value.
     /// </summary>
-    template <typename T> void Read(T & data)
+    template <typename T> requires std::is_trivially_copyable_v<T> void Read(T & data)
     {
         _Stream->Read(&data, sizeof(T));
     }
@@ -95,15 +98,18 @@ protected:
 /// <summary>
 /// Reads chunks.
 /// </summary>
-template <typename T> bool reader_t::ReadChunks(T&& readChunk)
+template <typename T> bool reader_t::ReadChunks(T && readChunk)
 {
-    return ReadChunks(_Header.Size - sizeof(_Header.Id), readChunk);
+    if (_Header.Size < sizeof(_Header.Id))
+        throw exception("Invalid RIFF header size");
+
+    return ReadChunks(_Header.Size - sizeof(_Header.Id), std::forward<T>(readChunk));
 }
 
 /// <summary>
 /// Reads chunks.
 /// </summary>
-template <typename T> bool reader_t::ReadChunks(uint32_t chunkSize, T&& readChunk)
+template <typename T> bool reader_t::ReadChunks(uint32_t chunkSize, T && readChunk)
 {
     while (chunkSize != 0)
     {

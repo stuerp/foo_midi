@@ -1,5 +1,5 @@
 
-/** $VER: Stream.cpp (2026.05.10) P. Stuer **/
+/** $VER: Stream.cpp (2026.05.25) P. Stuer **/
 
 #include "pch.h"
 
@@ -157,7 +157,7 @@ static uint32_t ProcessMessage(uint32_t currentTime, uint32_t messageNumber, con
                 std::string ProgramName;
 
                 if (ChannelNumber != 10)
-                    ProgramName = Instruments[Data1];
+                    ProgramName = DescribeProgram(Data1);
                 else
                 {
                     ProgramName = DescribeDrumSet(Data1, IsGS);

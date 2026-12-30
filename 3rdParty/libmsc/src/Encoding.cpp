@@ -307,7 +307,7 @@ bool GetCodePageFromEncoding(const std::string & encoding, uint32_t & codePage) 
     return true;
 }
 
-#ifdef _DEBUG
+#if defined(_DEBUG)
 // Test cases
 const uint8_t Data1[] =
 {
