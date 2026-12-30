@@ -1,5 +1,5 @@
 
-/** $VER: SoundFont.cpp (2026.12.30) P. Stuer **/
+/** $VER: libsf.cpp (2026.12.30) P. Stuer **/
 
 #include "pch.h"
 
@@ -85,6 +85,8 @@ inline uint16_t MapDLSBank(const dls::instrument_t & instrument, const dls_bank_
 
 static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, int16_t value, GeneratorOperator keynumToOperator, GeneratorOperator realOperator);
 static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start);
+static void AddAttenuationContribution(std::vector<sf::generator_t> & generators, size_t start, int32_t amount);
+static void AddTuningContribution(std::vector<sf::generator_t> & generators, size_t start, int32_t cents);
 static int16_t ConvertDLSScale(int32_t scale) noexcept;
 static bool ValidSampleBounds(uint64_t start, uint64_t frames, uint64_t loopStart, uint64_t loopLength, bool hasLoop) noexcept;
 
@@ -332,6 +334,9 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             Region.WaveLink.CueIndex, PoolOffset, SampleID, Wave.Name.c_str());
         #endif
 
+        // Resolve duplicate articulation generators before adding independent sample contributions.
+        NormalizeGenerators(InstrumentGenerators, GeneratorStart);
+
         // Add an Initial Attenuation generator.
         {
             // Decide which gain value to use. (See DLS Spec 3.1 Coding Requirements and Recommendations)
@@ -348,7 +353,7 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             // Convert DLS gain from 1/655360 dB units to SF2 attenuation in centibels. (See DLS Spec 1.14.4 Gain)
             const double Attenuation = ((double) Gain / -65536.) / EmuCorrection;
 
-            InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) std::clamp(Attenuation, 0.0, 1440.0)));
+            AddAttenuationContribution(InstrumentGenerators, GeneratorStart, (int32_t) std::clamp(Attenuation, 0.0, 1440.0));
         }
 
 #ifdef v1
@@ -486,17 +491,11 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             }
         }
 
-        // Adjust the tuning if necessary.
+        // Add the region tuning difference to the effective articulation pitch.
         {
             const int32_t FineTune = (WaveSample.IsInitialized() ? WaveSample.FineTune : 0) - (Wave.WaveSample.IsInitialized() ? Wave.WaveSample.FineTune : 0);
-            const int32_t CoarseTune = FineTune / 100;
-            const int32_t Remainder = FineTune % 100;
 
-            if (CoarseTune != 0)
-                InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) (int16_t) CoarseTune));
-
-            if (Remainder != 0)
-                InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::fineTune, (uint16_t) (int16_t) Remainder));
+            AddTuningContribution(InstrumentGenerators, GeneratorStart, FineTune);
         }
 
         // Adjust the root key if necessary.
@@ -1017,6 +1016,63 @@ static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_
 
     generators.erase(generators.begin() + start, generators.end());
     generators.insert(generators.end(), Result.begin(), Result.end());
+}
+
+/// <summary>
+/// Adds wave-sample attenuation to the effective articulation attenuation.
+/// </summary>
+static void AddAttenuationContribution(std::vector<sf::generator_t> & generators, size_t start, int32_t amount)
+{
+    if (amount == 0)
+        return;
+
+    for (size_t i = start; i < generators.size(); ++i)
+    {
+        if (generators[i].Operator == GeneratorOperator::initialAttenuation)
+        {
+            generators[i].Amount = (uint16_t) std::clamp((int32_t) generators[i].Amount + amount, 0, 1440);
+            return;
+        }
+    }
+
+    generators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) std::clamp(amount, 0, 1440)));
+}
+
+/// <summary>
+/// Adds region-specific tuning to the effective articulation pitch without losing either contribution.
+/// </summary>
+static void AddTuningContribution(std::vector<sf::generator_t> & generators, size_t start, int32_t cents)
+{
+    if (cents == 0)
+        return;
+
+    int32_t Total = cents;
+
+    for (size_t i = start; i < generators.size(); ++i)
+    {
+        if (generators[i].Operator == GeneratorOperator::coarseTune)
+            Total += (int16_t) generators[i].Amount * 100;
+        else
+        if (generators[i].Operator == GeneratorOperator::fineTune)
+            Total += (int16_t) generators[i].Amount;
+    }
+
+    // SF2 coarse and fine tuning together represent -12099 to +12099 cents.
+    Total = std::clamp(Total, -12099, 12099);
+
+    generators.erase(std::remove_if(generators.begin() + start, generators.end(), [](const sf::generator_t & Generator)
+    {
+        return (Generator.Operator == GeneratorOperator::coarseTune) || (Generator.Operator == GeneratorOperator::fineTune);
+    }), generators.end());
+
+    const int32_t CoarseTune = Total / 100;
+    const int32_t FineTune   = Total % 100;
+
+    if (CoarseTune != 0)
+        generators.push_back(sf::generator_t(GeneratorOperator::coarseTune, (uint16_t) (int16_t) CoarseTune));
+
+    if (FineTune != 0)
+        generators.push_back(sf::generator_t(GeneratorOperator::fineTune, (uint16_t) (int16_t) FineTune));
 }
 
 /// <summary>
