@@ -12,6 +12,7 @@
 using namespace sf;
 
 static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, int16_t value, GeneratorOperator keynumToOperator, GeneratorOperator realOperator);
+static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start);
 
 /// <summary>
 /// Initializes a SoundFont bank from a DLS collection.
@@ -167,11 +168,15 @@ void bank_t::ConvertInstrumentArticulators(const sf::dls::instrument_t & instrum
     InstrumentModulators.insert(InstrumentModulators.end(), Modulators.begin(), Modulators.end());
 }
 
-// Convert the regions to instrument zones.
+/// <summary>
+/// Convert the regions to instrument zones.
+/// </summary>
 void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls::instrument_t & instrument)
 {
     for (const auto & Region : instrument.Regions)
     {
+        const size_t GeneratorStart = InstrumentGenerators.size();
+
         // Add a local instrument zone.
         InstrumentZones.push_back(instrument_zone_t((uint16_t) InstrumentGenerators.size(), (uint16_t) InstrumentModulators.size()));
 
@@ -238,7 +243,7 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             // Convert DLS gain from 1/655360 dB units to SF2 attenuation in centibels. (See DLS Spec 1.14.4 Gain)
             const double Attenuation = ((double) Gain / -65536.) / EmuCorrection;
 
-            InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) Attenuation));
+            InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::initialAttenuation, (uint16_t) std::clamp(Attenuation, 0.0, 1440.0)));
         }
 
 #ifdef v1
@@ -316,7 +321,11 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::overridingRootKey, Region.WaveSample.UnityNote));
 
         InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID)); // Must be the last generator.
+
+        NormalizeGenerators(InstrumentGenerators, GeneratorStart);
+
 #else // Implemented consistent wsmp loop and tuning handling.
+
         // Use the effective region wave sample, which already includes wave-level inheritance.
         const auto & WaveSample = Region.WaveSample.IsInitialized() ? Region.WaveSample : Wave.WaveSample;
 
@@ -390,6 +399,8 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::overridingRootKey, WaveSample.UnityNote));
 
         InstrumentGenerators.push_back(sf::generator_t(GeneratorOperator::sampleID, SampleID)); // Must be the last generator.
+
+        NormalizeGenerators(InstrumentGenerators, GeneratorStart);
 #endif
     }
 }
@@ -796,6 +807,80 @@ static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, i
         };
     }
 };
+
+/// <summary>
+/// Removes duplicate generators within one SF2 zone and validates their amounts. Later generators override earlier generators with the same operator.
+/// </summary>
+static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start)
+{
+    std::vector<sf::generator_t> Result;
+
+    Result.reserve(generators.size() - start);
+
+    for (size_t i = start; i < generators.size(); ++i)
+    {
+        auto Generator = generators[i];
+        const auto Operator = (GeneratorOperator) Generator.Operator;
+
+        // Key/velocity ranges and terminal sample IDs are validated separately.
+        int32_t Minimum = INT16_MIN;
+        int32_t Maximum = INT16_MAX;
+        bool IsUnsigned = false;
+
+        switch (Operator)
+        {
+            case GeneratorOperator::initialFilterFc:       Minimum = 1500; Maximum = 13500; break;
+            case GeneratorOperator::initialFilterQ:        Minimum =    0; Maximum =   960; IsUnsigned = true; break;
+            case GeneratorOperator::initialAttenuation:    Minimum =    0; Maximum =  1440; IsUnsigned = true; break;
+            case GeneratorOperator::pan:                   Minimum = -500; Maximum =   500; break;
+            case GeneratorOperator::chorusEffectsSend:
+            case GeneratorOperator::reverbEffectsSend:     Minimum =    0; Maximum =  1000; IsUnsigned = true; break;
+            case GeneratorOperator::sustainVolEnv:         Minimum =    0; Maximum =  1440; IsUnsigned = true; break;
+            case GeneratorOperator::sustainModEnv:         Minimum =    0; Maximum =  1000; IsUnsigned = true; break;
+            case GeneratorOperator::scaleTuning:           Minimum =    0; Maximum =  1200; IsUnsigned = true; break;
+            case GeneratorOperator::coarseTune:            Minimum = -120; Maximum =   120; break;
+            case GeneratorOperator::fineTune:              Minimum =  -99; Maximum =    99; break;
+            case GeneratorOperator::overridingRootKey:     Minimum =    0; Maximum =   127; IsUnsigned = true; break;
+            case GeneratorOperator::sampleModes:           Minimum =    0; Maximum =     3; IsUnsigned = true; break;
+            case GeneratorOperator::exclusiveClass:        Minimum =    0; Maximum =   127; IsUnsigned = true; break;
+            case GeneratorOperator::delayModLFO:
+            case GeneratorOperator::freqModLFO:
+            case GeneratorOperator::delayVibLFO:
+            case GeneratorOperator::freqVibLFO:
+            case GeneratorOperator::delayModEnv:
+            case GeneratorOperator::attackModEnv:
+            case GeneratorOperator::holdModEnv:
+            case GeneratorOperator::decayModEnv:
+            case GeneratorOperator::releaseModEnv:
+            case GeneratorOperator::delayVolEnv:
+            case GeneratorOperator::attackVolEnv:
+            case GeneratorOperator::holdVolEnv:
+            case GeneratorOperator::decayVolEnv:
+            case GeneratorOperator::releaseVolEnv:         Minimum = -12000; Maximum = 5000; break;
+            default: break;
+        }
+
+        if ((Operator != GeneratorOperator::keyRange) && (Operator != GeneratorOperator::velRange) && (Operator != GeneratorOperator::sampleID) && (Operator != GeneratorOperator::instrument))
+        {
+            const int32_t Amount = IsUnsigned ? (int32_t) Generator.Amount : (int32_t) (int16_t) Generator.Amount;
+
+            Generator.Amount = (uint16_t) std::clamp(Amount, Minimum, Maximum);
+        }
+
+        const auto it = std::find_if(Result.begin(), Result.end(), [Operator](const sf::generator_t & Item)
+        {
+            return Item.Operator == Operator;
+        });
+
+        if (it == Result.end())
+            Result.push_back(Generator);
+        else
+            *it = Generator;
+    }
+
+    generators.erase(generators.begin() + start, generators.end());
+    generators.insert(generators.end(), Result.begin(), Result.end());
+}
 
 /// <summary>
 /// Converts a connection block to a modulator. Based on [spesssynth_core/articulator_convertor.js](https://github.com/spessasus/spessasynth_core).
