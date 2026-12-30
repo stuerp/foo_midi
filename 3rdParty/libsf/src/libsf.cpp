@@ -847,6 +847,7 @@ void bank_t::ConvertConnectionBlockToModulator(const dls::connection_block_t & c
             return;
     }
 
+#ifdef v1
     if (sf2Source == 0x0000)
     {
         srcOper = 0x0000;
@@ -863,6 +864,9 @@ void bank_t::ConvertConnectionBlockToModulator(const dls::connection_block_t & c
         uint16_t srcOperIsInverted = connectionBlock.Transform & 0x8000;
 
         // Special case: for attenuation, invert source. DLS gain is the opposite of SF2 attenuation.
+
+
+
         if (dstOper == GeneratorOperator::initialAttenuation)
         {
             if (Value < 0)
@@ -880,6 +884,44 @@ void bank_t::ConvertConnectionBlockToModulator(const dls::connection_block_t & c
     uint16_t srcOperAmtIsInverted = connectionBlock.Transform & 0x0200;
 
     ModulatorOperator srcOperAmt = srcOperAmtIsInverted | srcOperAmtIsBipolar | srcOperAmtTransform | sf2SourceAmt;
+#else // Corrected DLS-to-SF2 modulator transform encoding.
+    // DLS output transforms cannot generally be represented by SF2's linear modulator transform.
+    if ((connectionBlock.Transform & 0x000F) != CONN_TRN_NONE)
+        return;
+
+    /// Converts a DLS source or control transform to an SF2 modulator source operator.
+    const auto ConvertDLSTransform = [](uint16_t source, uint16_t transform, bool control) -> ModulatorOperator
+    {
+        if (source == 0)
+            return 0; // No controller.
+
+        const uint16_t Curve = control ? ((transform >> 4) & 0x000F) : ((transform >> 10) & 0x000F);
+
+        // SF2 supports linear, concave, convex and switch curves.
+        if (Curve > 3)
+            return 0xFFFF;
+
+        const uint16_t Inverted = control ? 0x0200 : 0x8000;
+        const uint16_t Bipolar  = control ? 0x0100 : 0x4000;
+
+        return (ModulatorOperator) (source | (Curve << 10) | ((transform & Inverted) ? 0x0100 : 0) | ((transform & Bipolar) ? 0x0200 : 0));
+    };
+
+    // Convert DLS source curves, polarity and inversion to the SF2 bit layout.
+    srcOper = ConvertDLSTransform(sf2Source, connectionBlock.Transform, false);
+
+    ModulatorOperator srcOperAmt = ConvertDLSTransform(sf2SourceAmt, connectionBlock.Transform, true);
+
+    if ((srcOper == 0xFFFF) || (srcOperAmt == 0xFFFF))
+        return;
+
+    // Special case: for attenuation, invert source. DLS gain is the opposite of SF2 attenuation.
+    if ((dstOper == GeneratorOperator::initialAttenuation) && (Value < 0) && (srcOper != 0))
+        srcOper |= 0x0100;
+
+    if (dstOper == GeneratorOperator::initialAttenuation)
+        Amount = std::clamp(Amount, (int16_t) 0, (int16_t) 1440);
+#endif
 
     if (SwapSources)
         std::swap(srcOper, srcOperAmt);
