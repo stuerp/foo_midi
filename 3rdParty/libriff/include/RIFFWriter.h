@@ -1,5 +1,5 @@
 
-/** $VER: RIFFWriter.h (2025.09.06) P. Stuer **/
+/** $VER: RIFFWriter.h (2026.12.30) P. Stuer **/
 
 #pragma once
 
@@ -7,6 +7,9 @@
 
 #include "RIFF.h"
 #include "FOURCC.h"
+#include "Exception.h"
+
+#include <type_traits>
 
 namespace riff
 {
@@ -37,13 +40,13 @@ public:
 
     bool Open(msc::stream_t * stream, Options options);
 
-    virtual void Close() noexcept;
+    virtual void Close();
 
     template <typename T> uint32_t WriteChunks(uint32_t chunkId, uint32_t listType, T&& writeChunks);
     template <typename T> uint32_t WriteChunk(uint32_t chunkId, T&& writeChunk);
 
     /// <summary>
-    /// Write a number of bytes.
+    /// Writes a number of bytes.
     /// </summary>
     virtual uint32_t Write(const void * data, uint32_t size)
     {
@@ -55,9 +58,9 @@ public:
     /// <summary>
     /// Writes a value.
     /// </summary>
-    template <typename T> void Write(const T data)
+    template <typename T> requires std::is_trivially_copyable_v<T> uint32_t Write(const T data)
     {
-        _Stream->Write(&data, sizeof(T));
+        return Write(&data, sizeof(T));
     }
 
     /// <summary>
@@ -77,7 +80,7 @@ public:
     }
 
     /// <summary>
-    /// Move to the specified offset.
+    /// Moves to the specified offset.
     /// </summary>
     virtual void SetOffset(uint32_t size)
     {
@@ -85,7 +88,7 @@ public:
     }
 
     /// <summary>
-    /// Skips the current chunk.
+    /// Skips the chunk payload. Padding is handled by the enclosing chunk operation.
     /// </summary>
     virtual void SkipChunk(const chunk_header_t & ch)
     {
@@ -108,7 +111,7 @@ protected:
 /// <summary>
 /// Writes a chunk that can contain other chunks.
 /// </summary>
-template <typename T> uint32_t writer_t::WriteChunks(uint32_t chunkId, uint32_t listType, T&& writeChunks)
+template <typename T> uint32_t writer_t::WriteChunks(uint32_t chunkId, uint32_t listType, T && writeChunks)
 {
     _Markers.push_back({ GetOffset() + sizeof(uint32_t), 0 });
 
@@ -125,11 +128,10 @@ template <typename T> uint32_t writer_t::WriteChunks(uint32_t chunkId, uint32_t 
     return sizeof(chunk_header_t) + ChunkSize;
 }
 
-
 /// <summary>
 /// Writes a chunk.
 /// </summary>
-template <typename T> uint32_t writer_t::WriteChunk(uint32_t chunkId, T&& writeChunk)
+template <typename T> uint32_t writer_t::WriteChunk(uint32_t chunkId, T && writeChunk)
 {
     _Markers.push_back({ GetOffset() + sizeof(uint32_t), 0 });
 
