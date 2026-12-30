@@ -1,5 +1,5 @@
 
-/** $VER: SoundFont.cpp (2025.09.09) P. Stuer **/
+/** $VER: SoundFont.cpp (2026.12.30) P. Stuer **/
 
 #include "pch.h"
 
@@ -59,6 +59,12 @@ void bank_t::ConvertInstruments(const dls::collection_t & collection)
     {
         // Use bank LSB if bank MSB is zero. This might indicate we're converting an XG collection.
         const uint16_t Bank = !Instrument.IsPercussion ? ((Instrument.BankMSB != 0) ? Instrument.BankMSB : Instrument.BankLSB) : 128;
+
+        #ifdef __DEEP_TRACE
+        ::printf("DLS instrument: %s, bank MSB: %u, LSB: %u, program: %u, percussion: %u -> SF2 bank: %u, instrument: %zu\n",
+            Instrument.Name.c_str(), Instrument.BankMSB, Instrument.BankLSB, Instrument.Program,
+            Instrument.IsPercussion ? 1 : 0, Bank, Instruments.size());
+        #endif
 
         AddPreset(Instrument, Bank);
         AddInstrument(Instrument, Bank);
@@ -189,10 +195,32 @@ void bank_t::ConvertRegions(const dls::collection_t & collection, const sf::dls:
             InstrumentModulators.insert(InstrumentModulators.end(), Modulators.begin(), Modulators.end());
         }
 
-        // dls.Cues[CueIndex] is actually an offset in the wave pool but we can use the cue index as an index into the wave list.
-        const uint16_t SampleID = (uint16_t) Region.WaveLink.CueIndex;
+        // Resolve the pool table entry to the actual wave. Cue indices do not necessarily match wave indices.
+        if (Region.WaveLink.CueIndex >= collection.Cues.size())
+            throw sf::exception("Invalid wave pool cue index");
 
-        const auto & Wave = collection.Waves[SampleID];
+        const uint32_t PoolOffset = collection.Cues[Region.WaveLink.CueIndex];
+        const auto it = std::find_if(collection.Waves.begin(), collection.Waves.end(), [PoolOffset](const dls::wave_t & Wave)
+        {
+            return Wave.PoolOffset == PoolOffset;
+        });
+
+        if (it == collection.Waves.end())
+            throw sf::exception("Invalid wave pool offset");
+
+        const size_t SampleIndex = (size_t) std::distance(collection.Waves.begin(), it);
+
+        if (SampleIndex >= 65535) // 0xFFFF is reserved for the EOS sample header.
+            throw sf::exception("Too many samples");
+
+        const uint16_t SampleID = (uint16_t) SampleIndex;
+        const auto & Wave = *it;
+
+        #ifdef __DEEP_TRACE
+        ::printf("DLS region: key %u-%u, velocity %u-%u, cue %u, pool offset %u -> SF2 sample %u: %s\n",
+            Region.LowKey, Region.HighKey, Region.LowVelocity, Region.HighVelocity,
+            Region.WaveLink.CueIndex, PoolOffset, SampleID, Wave.Name.c_str());
+        #endif
 
         // Add an Initial Attenuation generator.
         {
@@ -296,6 +324,9 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
 {
     a_law_codec_t ALawCodec;
 
+    // SoundFont requires at least 46 zero-valued sample points after each sample.
+    constexpr size_t GuardBytes = 46 * sizeof(int16_t);
+
     // Calculate the size of the sample data buffer.
     {
         size_t Size = 0;
@@ -322,6 +353,10 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
                 throw sf::exception(msc::FormatText("Unsupported sample format 0x%04X in wave \"%s\"", wave.FormatTag, wave.Name.c_str()));
         }
 
+        if (collection.Waves.size() > (SIZE_MAX - Size) / GuardBytes)
+            throw sf::exception("Sample data size overflow");
+
+        Size += collection.Waves.size() * GuardBytes;
         SampleData.resize(Size);
     }
 
@@ -329,7 +364,7 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
 
     for (const auto & wave : collection.Waves)
     {
-        const size_t DataSize = (wave.BitsPerSample == 16) ? wave.Data.size() : wave.Data.size() * 2;
+        const size_t DataSize = ((wave.FormatTag == WAVE_FORMAT_PCM) && (wave.BitsPerSample == 16)) ? wave.Data.size() : wave.Data.size() * 2;
 
         const auto BytesPerSample = 2;                                      // SF2 samples are always 16-bit (SoundFont 2.01 Technical Specification, 6 The sdta-list Chunk)
 
@@ -380,6 +415,10 @@ void bank_t::ConvertWaves(const dls::collection_t & collection)
             throw sf::exception(msc::FormatText("Unsupported sample format 0x%04X in wave \"%s\"", wave.FormatTag, wave.Name.c_str())); // Should not get here.
 
         Offset += DataSize;
+
+        // The sample header End excludes the 46 zero-valued guard points.
+        std::memset(SampleData.data() + Offset, 0, GuardBytes);
+        Offset += GuardBytes;
 
         if (!wave.WaveSample.Loops.empty())
         {

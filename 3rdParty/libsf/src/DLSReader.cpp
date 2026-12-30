@@ -874,14 +874,15 @@ void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & 
                 {
                     case FOURCC_wave:
                     {
-                        // The callback starts after the LIST wave header.
+                        // The callback starts after the LIST header and the wave list type.
                         const auto Position = _Stream->Offset();
+                        const auto HeaderSize = sizeof(riff::chunk_header_t) + sizeof(ListType);
 
-                        if ((Position < PoolStart + sizeof(riff::chunk_header_t)) || (Position - PoolStart - sizeof(riff::chunk_header_t) > UINT32_MAX))
+                        if ((Position < PoolStart + HeaderSize) || (Position - PoolStart - HeaderSize > UINT32_MAX))
                             throw sf::exception("Invalid wave pool offset");
 
                         waves.push_back(wave_t());
-                        waves.back().PoolOffset = (uint32_t) (Position - PoolStart - sizeof(riff::chunk_header_t));
+                        waves.back().PoolOffset = (uint32_t) (Position - PoolStart - HeaderSize);
 
                         ReadWave(ch, waves.back());
                         break;
