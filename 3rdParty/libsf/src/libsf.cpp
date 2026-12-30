@@ -4,12 +4,84 @@
 #include "pch.h"
 
 #include "libsf.h"
-
 #include "SF2.h"
 
 #include <mmreg.h>
 
+#include <set>
+
 using namespace sf;
+
+#define SF_DLS_ADD_DEFAULT_EFFECTS
+
+#pragma once
+
+#include "DLS.h"
+
+#include <cstdint>
+
+namespace sf
+{
+
+/// <summary>
+/// Selects how DLS MIDI bank components are mapped to SF2 bank numbers.
+/// </summary>
+enum class dls_bank_mapping_t
+{
+    Legacy,      // Use MSB unless zero, then LSB. Preserves the old behavior.
+    GM,          // Use the MSB only.
+    XG,          // Use the LSB only.
+    Combined,    // Use the full 14-bit MIDI bank number.
+    Custom
+};
+
+#pragma warning(disable: 4820) // '4' bytes padding added after data member 'Mode'
+struct dls_bank_mapping_options_t
+{
+    dls_bank_mapping_t Mode = dls_bank_mapping_t::Legacy;
+
+    uint16_t (*Map)(const dls::instrument_t & instrument, void * context) = nullptr;
+    void * Context = nullptr;
+};
+#pragma warning(default: 4820)
+
+/// <summary>
+/// Configures the bank mapping for subsequent DLS conversions. Set this before conversion; do not modify it concurrently with conversion.
+/// </summary>
+inline dls_bank_mapping_options_t & GetDLSBankMappingOptions() noexcept
+{
+    static dls_bank_mapping_options_t Options;
+
+    return Options;
+}
+
+/// <summary>
+/// Maps the DLS instrument bank to an SF2 bank. Percussion uses bank 128.
+/// </summary>
+inline uint16_t MapDLSBank(const dls::instrument_t & instrument, const dls_bank_mapping_options_t & options)
+{
+    if (instrument.IsPercussion)
+        return 128;
+
+    switch (options.Mode)
+    {
+        case dls_bank_mapping_t::GM:       return instrument.BankMSB;
+        case dls_bank_mapping_t::XG:       return instrument.BankLSB;
+        case dls_bank_mapping_t::Combined: return (uint16_t) ((instrument.BankMSB << 7) | instrument.BankLSB);
+        case dls_bank_mapping_t::Custom:
+        {
+            if (options.Map != nullptr)
+                return options.Map(instrument, options.Context);
+
+            return UINT16_MAX;
+        }
+
+        default:
+            return instrument.BankMSB != 0 ? instrument.BankMSB : instrument.BankLSB;
+    }
+}
+
+}
 
 static void ApplyKeyNumToCorrection(std::vector<sf::generator_t> & generators, int16_t value, GeneratorOperator keynumToOperator, GeneratorOperator realOperator);
 static void NormalizeGenerators(std::vector<sf::generator_t> & generators, size_t start);
@@ -58,10 +130,36 @@ void bank_t::ConvertFrom(const dls::collection_t & collection)
 /// </summary>
 void bank_t::ConvertInstruments(const dls::collection_t & collection)
 {
+    // Resolve and validate all preset addresses before modifying the Hydra.
+    const auto Options = GetDLSBankMappingOptions();
+
+    std::vector<uint16_t> Banks;
+
+    Banks.reserve(collection.Instruments.size());
+
+    std::set<std::pair<uint16_t, uint16_t>> PresetAddresses;
+
+    if (!Presets.empty())
+        throw sf::exception("DLS conversion requires an empty preset list");
+
     for (const auto & Instrument : collection.Instruments)
     {
-        // Use bank LSB if bank MSB is zero. This might indicate we're converting an XG collection.
-        const uint16_t Bank = !Instrument.IsPercussion ? ((Instrument.BankMSB != 0) ? Instrument.BankMSB : Instrument.BankLSB) : 128;
+        const uint16_t Bank = MapDLSBank(Instrument, Options);
+
+        if ((Bank > 16383) || (Instrument.Program > 127))
+            throw sf::exception(msc::FormatText("Invalid SF2 bank/program %u/%u", Bank, Instrument.Program));
+
+        if (!PresetAddresses.emplace(Bank, Instrument.Program).second)
+            throw sf::exception(msc::FormatText("Duplicate SF2 preset at bank %u, program %u", Bank, Instrument.Program));
+
+        Banks.push_back(Bank);
+    }
+
+    size_t Index = 0;
+
+    for (const auto & Instrument : collection.Instruments)
+    {
+        const uint16_t Bank = Banks[Index++];
 
         #ifdef __DEEP_TRACE
         ::printf("DLS instrument: %s, bank MSB: %u, LSB: %u, program: %u, percussion: %u -> SF2 bank: %u, instrument: %zu\n",
@@ -150,6 +248,9 @@ void bank_t::ConvertInstrumentArticulators(const sf::dls::instrument_t & instrum
 
     // Instrument articulators are resolved for each region so that region-level articulators can replace them without inheriting conflicting SF2 generators.
 
+    // Disabled by default to preserve the original DLS articulation behavior.
+    #if defined(SF_DLS_ADD_DEFAULT_EFFECTS)
+
     // Add a default reverb modulator unless one already exists. (Not defined in the SF2 spec.)
     {
         auto it = std::find_if(Modulators.begin(), Modulators.end(), [](modulator_t m) { return (m.DstOper == GeneratorOperator::reverbEffectsSend); });
@@ -165,6 +266,8 @@ void bank_t::ConvertInstrumentArticulators(const sf::dls::instrument_t & instrum
         if (it == Modulators.end())
             Modulators.push_back(modulator_t(MIDIControllerChorus, GeneratorOperator::chorusEffectsSend, 1000, 0, 0));
     }
+
+    #endif
 
     InstrumentGenerators.insert(InstrumentGenerators.end(), Generators.begin(), Generators.end());
     InstrumentModulators.insert(InstrumentModulators.end(), Modulators.begin(), Modulators.end());
