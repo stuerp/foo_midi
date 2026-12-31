@@ -1,5 +1,5 @@
 
-/** $VER: ECWReader.h (2025.05.01) P. Stuer - Implements a reader for a ECW-compliant wave set. **/
+/** $VER: ECWReader.h (2026.12.30) P. Stuer - Implements a reader for a ECW-compliant wave set. **/
 
 #pragma once
 
@@ -16,13 +16,7 @@ namespace ecw
 class reader_t
 {
 public:
-    reader_t() noexcept : _Stream()
-    {
-    }
-
-    virtual ~reader_t()
-    {
-    }
+    reader_t() = default;
 
     bool Open(msc::stream_t * stream)
     {
@@ -67,9 +61,9 @@ public:
     /// <summary>
     /// Move to the specified offset.
     /// </summary>
-    virtual void Offset(uint32_t size)
+    virtual void SetOffset(uint32_t size)
     {
-        _Stream->Offset(size);
+        _Stream->SetOffset(size);
     }
 
     void Process(waveset_t & ecw);
@@ -81,7 +75,7 @@ private:
     }
 
 protected:
-    msc::stream_t * _Stream;
+    msc::stream_t * _Stream = nullptr;
 
 private:
 };

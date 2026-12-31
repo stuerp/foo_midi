@@ -43,12 +43,12 @@ public:
     /// <summary>
     /// Gets the current offset.
     /// </summary>
-    virtual uint64_t Offset() const = 0;
+    virtual uint64_t GetOffset() const = 0;
 
     /// <summary>
     /// Moves to the specified offset.
     /// </summary>
-    virtual void Offset(uint64_t size) = 0;
+    virtual void SetOffset(uint64_t size) = 0;
 };
 
 /// <summary>
@@ -72,8 +72,8 @@ public:
     virtual void Read(void * data, uint64_t size);
     virtual void Write(const void * data, uint64_t size);
     virtual void Skip(uint64_t size);
-    virtual uint64_t Offset() const;
-    virtual void Offset(uint64_t size);
+    virtual uint64_t GetOffset() const;
+    virtual void SetOffset(uint64_t size);
 
 protected:
     HANDLE _hFile;
@@ -125,7 +125,7 @@ public:
     /// <summary>
     /// Moves to the specified offset.
     /// </summary>
-    virtual uint64_t Offset() const
+    virtual uint64_t GetOffset() const
     {
         return (uint64_t) (_Curr - _Data);
     }
@@ -133,7 +133,7 @@ public:
     /// <summary>
     /// Moves to the specified offset.
     /// </summary>
-    virtual void Offset(uint64_t size)
+    virtual void SetOffset(uint64_t size)
     {
         if (_Data + (ptrdiff_t) size > _Tail)
             throw std::exception("Invalid offset");

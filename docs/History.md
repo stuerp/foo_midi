@@ -1,6 +1,12 @@
 
 # foo_midi History
 
+v3.4.0.0-alpha5, 2026-12-30
+
+- Improved: Compatibility with revision 1.24 of the [SF2 RMIDI specification](https://spessasus.github.io/sf2-rmidi-specification/).
+- Improved: Various quality and stability improvements to the DLS-to-SF2 conversion code.
+- Changed: Built with foobar2000 SDK 2026-12-03.
+
 v3.4.0.0-alpha4, 2026-12-01
 
 - Fixed: Note Transposition only work on channel 1.

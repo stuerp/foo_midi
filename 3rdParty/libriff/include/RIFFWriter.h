@@ -76,7 +76,7 @@ public:
     /// </summary>
     virtual uint32_t GetOffset()
     {
-        return (uint32_t) _Stream->Offset();
+        return (uint32_t) _Stream->GetOffset();
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public:
     /// </summary>
     virtual void SetOffset(uint32_t size)
     {
-        _Stream->Offset(size);
+        _Stream->SetOffset(size);
     }
 
     /// <summary>

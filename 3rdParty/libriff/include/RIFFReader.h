@@ -72,7 +72,7 @@ public:
     /// </summary>
     virtual void Offset(uint32_t size)
     {
-        _Stream->Offset(size);
+        _Stream->SetOffset(size);
     }
 
     /// <summary>

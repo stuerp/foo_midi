@@ -84,7 +84,7 @@ void file_stream_t::Skip(uint64_t size)
 /// <summary>
 /// Gets the current offset.
 /// </summary>
-uint64_t file_stream_t::Offset() const
+uint64_t file_stream_t::GetOffset() const
 {
     LARGE_INTEGER FilePointer = {};
 
@@ -97,7 +97,7 @@ uint64_t file_stream_t::Offset() const
 /// <summary>
 /// Moves to the specified offset.
 /// </summary>
-void file_stream_t::Offset(uint64_t size)
+void file_stream_t::SetOffset(uint64_t size)
 {
     LARGE_INTEGER FilePointer = {};
 

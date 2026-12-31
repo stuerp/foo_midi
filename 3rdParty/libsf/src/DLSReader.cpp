@@ -851,7 +851,7 @@ void reader_t::ReadArticulators(const riff::chunk_header_t & ch, std::vector<art
 /// </summary>
 void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & waves)
 {
-    const auto PoolStart = _Stream->Offset();
+    const auto PoolStart = _Stream->GetOffset();
 
     std::function<bool(const riff::chunk_header_t & ch)> ChunkHandler = [this, &waves, &PoolStart, &ChunkHandler](const riff::chunk_header_t & ch) -> bool
     {
@@ -875,7 +875,7 @@ void reader_t::ReadWaves(const riff::chunk_header_t & ch, std::vector<wave_t> & 
                     case FOURCC_wave:
                     {
                         // The callback starts after the LIST header and the wave list type.
-                        const auto Position = _Stream->Offset();
+                        const auto Position = _Stream->GetOffset();
                         const auto HeaderSize = sizeof(riff::chunk_header_t) + sizeof(ListType);
 
                         if ((Position < PoolStart + HeaderSize) || (Position - PoolStart - HeaderSize > UINT32_MAX))
